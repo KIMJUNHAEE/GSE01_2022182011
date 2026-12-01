@@ -128,7 +128,8 @@ ModelActor::ModelActor(const ModelAssembly& assembly, float scale, RenderLayer l
 ModelActor::ModelActor(const ModelActor& other)
     : Actor(other), parts(other.parts), materialOverrides(other.materialOverrides),
       scale(other.scale), yaw(other.yaw), opacity(other.opacity),
-      automaticLocomotion(other.automaticLocomotion), minimum(other.minimum),
+      automaticLocomotion(other.automaticLocomotion), runRequested(other.runRequested),
+      minimum(other.minimum),
       maximum(other.maximum), previous(other.previous), positioned(other.positioned),
       locomotionMoving(other.locomotionMoving), stoppedFor(other.stoppedFor),
       filteredSpeed(other.filteredSpeed), playbackRate(other.playbackRate), action(other.action),
@@ -222,7 +223,7 @@ void ModelActor::UpdateLocomotion(float dt, Vec2 displacement)
     if (locomotionMoving && run != motions.end() && run->second.suggestedSpeed > 0)
     {
         const float threshold = run->second.suggestedSpeed * (action == "Run" ? .65f : .85f);
-        if (filteredSpeed > threshold)
+        if (runRequested.value_or(filteredSpeed > threshold))
         {
             next = "Run";
         }

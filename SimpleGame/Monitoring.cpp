@@ -215,17 +215,7 @@ void MonitoringState::Record(float gameTime, const std::string& kind, const std:
 
 int MonitoringVillageAt(const GameWorld& world, Vec2 position)
 {
-    int result = -1;
-    for (const auto& district : world.districts)
-    {
-        if (district.kind >= 0 && district.kind < 5 && position.x >= district.x0 - .5f &&
-            position.x <= district.x1 + .5f && position.y >= district.y0 - .5f &&
-            position.y <= district.y1 + .5f)
-        {
-            result = district.kind;
-        }
-    }
-    return result;
+    return world.VillageAt(position);
 }
 
 std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)

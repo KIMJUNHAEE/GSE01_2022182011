@@ -109,7 +109,10 @@ public:
         actor.SetPosition(prototype.Position());
         if constexpr (std::is_same_v<T, Prop>)
         {
-            scene.Add(SceneEffect(EffectKind::PropGround), actor.Id());
+            if (actor.kind != PropKind::GroundCover)
+            {
+                scene.Add(SceneEffect(EffectKind::PropGround), actor.Id());
+            }
         }
         if constexpr (std::is_same_v<T, Enemy>)
         {
@@ -147,6 +150,11 @@ public:
     void Scan();
     void Notify(const std::wstring& text);
     int RestoredCount() const;
+    int VillageAt(Vec2 position) const;
+    bool HasVisitedVillage(int village) const;
+    bool CanFastTravel() const;
+    bool CanFastTravelTo(int village) const;
+    bool TravelToVillage(int village);
     int MemoryCount() const;
     Vec2 Objective() const;
     std::wstring ObjectiveText() const;
@@ -163,6 +171,7 @@ private:
 
     void Say(std::initializer_list<DialogueLine> lines);
     void UpdateNearby();
+    void TrackVillageVisit();
     void UpdateCompanion(float dt);
     void GenerateLevel();
     void GeneratePlanet();
@@ -212,4 +221,5 @@ private:
     float captainRepathCooldown = 0;
     bool captainFollowing = false;
     bool runStarted = false, metResident = false;
+    std::array<bool, PlanetRules::VillageCount> visitedVillages = {};
 };

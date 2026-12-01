@@ -190,12 +190,40 @@ bool Game::HasModel(ActorId parent) const
     return actor && actor->ParentId() == parent && actor->IsVisible();
 }
 
-void Game::AttachModel(ActorId parent, const ModelAssembly& assembly, float scale)
+void Game::UpdateCharacterModels(bool resetMotion)
+{
+    if (!modelsEnabled)
+    {
+        return;
+    }
+    for (const auto& character : world.scene.Actors<Character>())
+    {
+        const auto attached = modelAttachments.find(character.Id());
+        if (attached == modelAttachments.end())
+        {
+            continue;
+        }
+        if (auto* model = world.scene.Find<ModelActor>(attached->second))
+        {
+            if (!character.captain)
+            {
+                model->runRequested = running;
+            }
+            if (resetMotion)
+            {
+                model->ResetMotionTracking();
+            }
+        }
+    }
+}
+
+ModelActor& Game::AttachModel(ActorId parent, const ModelAssembly& assembly, float scale)
 {
     const auto* owner = world.scene.Find(parent);
     auto& actor = world.scene.Add(ModelActor(assembly, scale, owner->Layer()), parent);
     actor.Seek((parent % 31) * .037f);
     modelAttachments[parent] = actor.Id();
+    return actor;
 }
 
 void Game::UpdateModelBindings()
@@ -227,7 +255,7 @@ void Game::UpdateModelBindings()
         }
     }
     auto bind = [&](const Actor& actor, const std::string& key, size_t variant, float width,
-                    float depth, bool npc = false)
+                    float depth, bool npc = false, int sceneryVariant = -1)
     {
         if (modelAttachments.count(actor.Id()) || failedModels.count(actor.Id()))
         {
@@ -242,8 +270,16 @@ void Game::UpdateModelBindings()
             }
             const auto id = modelLibrary->Binding(key, variant);
             const auto assembly = npc ? modelLibrary->AssembleNpc(id) : modelLibrary->Single(id);
-            const float scale = binding->ScaleFor(*assembly.parts.front(), width, depth);
-            AttachModel(actor.Id(), assembly, scale);
+            float scale = binding->ScaleFor(*assembly.parts.front(), width, depth);
+            if (sceneryVariant >= 0)
+            {
+                scale *= .8f + .1f * (sceneryVariant % 6);
+            }
+            auto& model = AttachModel(actor.Id(), assembly, scale);
+            if (sceneryVariant >= 0)
+            {
+                model.yaw = (sceneryVariant % 16) * .3926991f;
+            }
         }
         catch (const std::exception& error)
         {
@@ -265,20 +301,28 @@ void Game::UpdateModelBindings()
             bind(prop, key, story ? 0 : courier ? couriers++ : residents++, 0, 0, true);
             continue;
         }
-        const char* names[] = {"Habitat", "Archive", "Tree", "Crate",   "Lamp",
-                               "Relay",   "Core",    "Ship", "Citizen", "Memory"};
+        const char* names[] = {"Habitat", "Archive", "Tree", "Crate", "Lamp", "Relay",
+                               "Core", "Ship", "Citizen", "Memory", "Rock", "GroundCover"};
         const auto key = prop.modelBinding.empty() ? "Prop." + std::string(names[(int)prop.kind])
                                                    : prop.modelBinding;
         const auto position = prop.Position();
         const auto variation = static_cast<uint64_t>(
             static_cast<int64_t>(std::round(position.x * 73 + position.y * 151)));
-        bind(prop, key, variation ^ (variation >> 7), prop.Width(), prop.Depth());
+        const bool nature = prop.modelBinding.empty() &&
+                            (prop.kind == PropKind::Tree || prop.kind == PropKind::Rock ||
+                             prop.kind == PropKind::GroundCover);
+        bind(prop, key, variation ^ (variation >> 7), prop.Width(), prop.Depth(), false,
+             nature ? prop.variant : -1);
     }
     for (const auto& character : world.scene.Actors<Character>())
     {
         if (character.captain)
         {
             bind(character, "NPC.Captain", 0, 0, 0, true);
+        }
+        else
+        {
+            bind(character, "Player.Stelle", 0, 0, 0);
         }
     }
     std::map<EnemyKind, size_t> enemyVariants;
@@ -313,13 +357,17 @@ void Game::Draw(const ModelActor& actor)
         const auto* enemy = world.scene.Find<Enemy>(actor.ParentId());
         const auto* character = world.scene.Find<Character>(actor.ParentId());
         float opacity = 1;
-        if (prop && (prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
+        const bool tree = prop && prop->kind == PropKind::Tree && prop->modelBinding.empty();
+        if (prop && (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
             GameWorld::Project(prop->Position()).y > GameWorld::Project(world.PlayerPosition()).y)
         {
             const auto& asset = *actor.parts.front().asset;
             const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
             const Vec2 foot = P(actor.Position()), player = P(world.PlayerPosition(), 35);
-            if (std::abs(player.x - foot.x) < (prop->Width() + prop->Depth()) * 23 * zoom &&
+            const float halfWidth = tree ? (asset.maximum.x - asset.minimum.x +
+                                            asset.maximum.z - asset.minimum.z) * actor.scale * 21
+                                         : (prop->Width() + prop->Depth()) * 23;
+            if (std::abs(player.x - foot.x) < halfWidth * zoom &&
                 player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
             {
                 opacity = .35f;

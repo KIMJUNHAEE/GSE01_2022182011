@@ -116,14 +116,57 @@ void GameWorld::GeneratePlanet()
             }
         }
     }
-    for (int y = y0 + 4; y < y1 - 4; y += 7)
+    // Give decoration its own seed so future art changes do not change the gameplay RNG.
+    std::mt19937 nature(mapSeed ^ 0x9e3779b9u);
+    auto addNature = [&](PropKind kind, Vec2 position)
     {
-        for (int x = x0 + 4; x < x1 - 4; x += 7)
+        const int variant = int(nature() % 48);
+        const float height = kind == PropKind::Tree ? 53.f + 7 * (variant % 6)
+                             : kind == PropKind::Rock ? 18.f + 3 * (variant % 6)
+                                                      : 13.f + 2 * (variant % 6);
+        Spawn(Prop(kind, position, .8f, .8f, height, variant, false));
+    };
+    auto addWild = [&](PropKind kind, int x, int y)
+    {
+        if (tileKind(x, y) == 6)
         {
-            if (tileKind(x, y) == 6 && random() % 3 == 0)
+            addNature(kind, {float(x), float(y)});
+        }
+    };
+    for (int y = y0 + 4; y < y1 - 4; y += 5)
+    {
+        for (int x = x0 + 4; x < x1 - 4; x += 5)
+        {
+            const int gx = x + int(nature() % 3) - 1;
+            const int gy = y + int(nature() % 3) - 1;
+            const auto pick = nature() % 5;
+            if (pick == 0)
             {
-                Spawn(Prop(PropKind::Tree, {(float)x, (float)y}, .8f, .8f, 45.f + random() % 55, 0,
-                           false));
+                continue;
+            }
+            addWild(pick <= 2 ? PropKind::Tree : PropKind::Rock, gx, gy);
+            addWild(PropKind::GroundCover, gx + 1, gy - 1);
+            if (pick == 1 || pick == 4)
+            {
+                addWild(pick == 1 ? PropKind::Tree : PropKind::Rock, gx - 1, gy + 1);
+            }
+        }
+    }
+    for (const auto& village : rooms)
+    {
+        // Pockets between house rows leave entrances and the central crossroads open.
+        const float pockets[] = {-15.5f, -10.5f, -5.5f, 5.5f, 10.5f, 15.5f};
+        for (float x : pockets)
+        {
+            for (float y : pockets)
+            {
+                if (std::abs(x) == 5.5f && y == -5.5f)
+                {
+                    // The workshop and archive occupy these pockets.
+                    continue;
+                }
+                addNature(nature() % 3 ? PropKind::Tree : PropKind::Rock, village + Vec2{x, y});
+                addNature(PropKind::GroundCover, village + Vec2{x + .8f, y - .6f});
             }
         }
     }

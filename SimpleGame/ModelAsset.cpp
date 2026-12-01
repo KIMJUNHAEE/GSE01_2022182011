@@ -17,6 +17,8 @@
 #include <limits>
 #include <queue>
 #include <stdexcept>
+#include <map>
+#include <tuple>
 
 namespace
 {
@@ -65,7 +67,42 @@ namespace
         return nullptr;
     }
 
-    ModelPrimitive ImportPrimitive(const cgltf_primitive& primitive, const cgltf_data& data)
+    using TextureCache = std::map<std::tuple<size_t, int, int>, int>;
+
+    int ImportTexture(const cgltf_texture_view& view, const cgltf_data& data, ModelAsset& asset,
+                      TextureCache& cache)
+    {
+        if (!view.texture)
+        {
+            return -1;
+        }
+        const auto& texture = *view.texture;
+        Require(!view.has_transform && (view.texcoord == 0 || view.texcoord == 1),
+                "Unsupported model texture coordinates");
+        Require(texture.image && !texture.image->uri && texture.image->buffer_view,
+                "Expected an embedded GLB texture");
+        const auto& image = *texture.image;
+        const auto& buffer = *image.buffer_view;
+        Require(buffer.size > 0 && buffer.size <= 64 * 1024 * 1024,
+                "Invalid model texture size");
+        const int wrapS = texture.sampler ? texture.sampler->wrap_s : cgltf_wrap_mode_repeat;
+        const int wrapT = texture.sampler ? texture.sampler->wrap_t : cgltf_wrap_mode_repeat;
+        const auto key = std::make_tuple(size_t(texture.image - data.images), wrapS, wrapT);
+        auto found = cache.find(key);
+        if (found != cache.end())
+        {
+            return found->second;
+        }
+        const auto* bytes = cgltf_buffer_view_data(&buffer);
+        Require(bytes != nullptr, "Missing embedded model texture bytes");
+        const int index = (int)asset.textures.size();
+        asset.textures.push_back({{bytes, bytes + buffer.size}, wrapS, wrapT});
+        cache.emplace(key, index);
+        return index;
+    }
+
+    ModelPrimitive ImportPrimitive(const cgltf_primitive& primitive, const cgltf_data& data,
+                                   const ModelAsset& asset)
     {
         Require(primitive.type == cgltf_primitive_type_triangles && !primitive.targets_count &&
                     !primitive.has_draco_mesh_compression,
@@ -79,12 +116,33 @@ namespace
         ModelPrimitive result;
         result.material =
             primitive.material ? primitive.material - data.materials : data.materials_count;
+        const auto* uv0 = Attribute(primitive, cgltf_attribute_type_texcoord, 0);
+        const auto* uv1 = Attribute(primitive, cgltf_attribute_type_texcoord, 1);
+        const auto& material = asset.materials[result.material];
+        const auto hasUv = [&](int texture, int channel)
+        {
+            const auto* uv = channel == 0 ? uv0 : uv1;
+            return texture < 0 || (uv && uv->count == positions->count);
+        };
+        Require(hasUv(material.baseTexture, material.baseUv) &&
+                    hasUv(material.emissiveTexture, material.emissiveUv),
+                "Textured model is missing UVs");
         result.vertices.resize(positions->count);
         for (size_t i = 0; i < result.vertices.size(); ++i)
         {
             auto& vertex = result.vertices[i];
             vertex.position = XYZ(Read(positions, i, 3));
             vertex.normal = XYZ(Read(normals, i, 3));
+            if (uv0)
+            {
+                const auto uv = Read(uv0, i, 2);
+                vertex.uv0 = {uv.x, uv.y};
+            }
+            if (uv1)
+            {
+                const auto uv = Read(uv1, i, 2);
+                vertex.uv1 = {uv.x, uv.y};
+            }
             if (colors)
             {
                 size_t count = cgltf_num_components(colors->type);
@@ -185,8 +243,6 @@ std::shared_ptr<const ModelAsset> ModelAsset::LoadGlb(const std::filesystem::pat
         Require(cgltf_load_buffers(&options, raw, nullptr) == cgltf_result_success &&
                     cgltf_validate(raw) == cgltf_result_success,
                 "Invalid GLB buffer/accessor layout");
-        Require(data.textures_count == 0,
-                "Textured GLB unsupported by the flat-color LowPoly renderer");
         for (size_t i = 0; i < data.extensions_required_count; ++i)
         {
             std::string extension = data.extensions_required[i];
@@ -196,6 +252,7 @@ std::shared_ptr<const ModelAsset> ModelAsset::LoadGlb(const std::filesystem::pat
         }
         auto asset = std::make_shared<ModelAsset>();
         asset->source = std::filesystem::weakly_canonical(path);
+        TextureCache textures;
         for (size_t i = 0; i < data.materials_count; ++i)
         {
             const auto& source = data.materials[i];
@@ -212,6 +269,11 @@ std::shared_ptr<const ModelAsset> ModelAsset::LoadGlb(const std::filesystem::pat
             material.alphaCutoff =
                 source.alpha_mode == cgltf_alpha_mode_mask ? source.alpha_cutoff : 0;
             material.unlit = source.unlit != 0;
+            const auto& base = source.pbr_metallic_roughness.base_color_texture;
+            material.baseTexture = ImportTexture(base, data, *asset, textures);
+            material.baseUv = base.texcoord;
+            material.emissiveTexture = ImportTexture(source.emissive_texture, data, *asset, textures);
+            material.emissiveUv = source.emissive_texture.texcoord;
             asset->materials.push_back(material);
         }
         asset->materials.push_back(ModelMaterial{});
@@ -220,7 +282,8 @@ std::shared_ptr<const ModelAsset> ModelAsset::LoadGlb(const std::filesystem::pat
             ModelMesh mesh;
             for (size_t j = 0; j < data.meshes[i].primitives_count; ++j)
             {
-                mesh.primitives.push_back(ImportPrimitive(data.meshes[i].primitives[j], data));
+                mesh.primitives.push_back(
+                    ImportPrimitive(data.meshes[i].primitives[j], data, *asset));
                 asset->triangleCount += mesh.primitives.back().indices.size() / 3;
             }
             asset->meshes.push_back(std::move(mesh));

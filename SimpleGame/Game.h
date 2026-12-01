@@ -70,7 +70,8 @@ private:
     void ReloadModels();
     void UpdateModelBindings();
     bool HasModel(ActorId parent) const;
-    void AttachModel(ActorId parent, const ModelAssembly& assembly, float scale = 1);
+    void UpdateCharacterModels(bool resetMotion = false);
+    ModelActor& AttachModel(ActorId parent, const ModelAssembly& assembly, float scale);
     bool InView(const Actor& actor) const override;
     void DrawTile(Vec2 position, int tile);
     void Draw(const Character& actor) override;

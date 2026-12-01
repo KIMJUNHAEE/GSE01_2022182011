@@ -1,6 +1,7 @@
 #pragma once
 #include "Actor.h"
 #include "ModelLibrary.h"
+#include <optional>
 
 struct ModelPart
 {
@@ -31,6 +32,7 @@ public:
     std::map<std::string, ModelVec4> materialOverrides;
     float scale = 1, yaw = 0, opacity = 1;
     bool automaticLocomotion = true;
+    std::optional<bool> runRequested;
     ModelVec3 minimum, maximum;
 
 private:

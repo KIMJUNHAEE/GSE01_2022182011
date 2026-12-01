@@ -13,7 +13,9 @@ enum class PropKind
     Core,
     Ship,
     Citizen,
-    Memory
+    Memory,
+    Rock,
+    GroundCover
 };
 
 class Prop : public Actor

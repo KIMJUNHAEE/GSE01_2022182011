@@ -15,6 +15,44 @@ namespace
         return (std::max)(lo, (std::min)(hi, x));
     }
 
+    constexpr float FullMapX = 229, FullMapY = 240, FullMapWidth = 968, FullMapHeight = 418;
+
+    struct MapLayout
+    {
+        Vec2 projectedCenter, panelCenter;
+        float scale;
+
+        Vec2 Point(Vec2 grid) const
+        {
+            return panelCenter + (GameWorld::Project(grid) - projectedCenter) * scale;
+        }
+
+        Vec2 GridAt(Vec2 pixel) const
+        {
+            return GameWorld::Unproject(projectedCenter + (pixel - panelCenter) * (1.f / scale));
+        }
+    };
+
+    MapLayout LayoutMap(const std::vector<District>& districts, float x, float y, float w,
+                        float h, float margin)
+    {
+        Vec2 minimum = {1e9f, 1e9f}, maximum = {-1e9f, -1e9f};
+        for (const auto& district : districts)
+        {
+            const auto lower = GameWorld::Project({district.x0 - .5f, district.y0 - .5f});
+            const auto upper = GameWorld::Project({district.x1 + .5f, district.y1 + .5f});
+            const auto left = GameWorld::Project({district.x0 - .5f, district.y1 + .5f});
+            const auto right = GameWorld::Project({district.x1 + .5f, district.y0 - .5f});
+            minimum.x = (std::min)(minimum.x, left.x);
+            minimum.y = (std::min)(minimum.y, lower.y);
+            maximum.x = (std::max)(maximum.x, right.x);
+            maximum.y = (std::max)(maximum.y, upper.y);
+        }
+        const float scale = (std::min)((w - margin * 2) / (maximum.x - minimum.x),
+                                       (h - margin * 2) / (maximum.y - minimum.y));
+        return {(minimum + maximum) * .5f, {x + w * .5f, y + h * .5f}, scale};
+    }
+
     unsigned Hash(int x, int y)
     {
         unsigned v = (unsigned)x * 73856093u ^ (unsigned)y * 19349663u;
@@ -102,6 +140,7 @@ void Game::Tick(float dt)
     world.firing = (mouseHeld || shotPressed) && mouseInside && world.view == View::Explore &&
                    !(mouse.x > 1180 && mouse.y < 226);
     shotPressed = false;
+    UpdateCharacterModels();
     world.Update(dt);
     if (modelsEnabled)
     {
@@ -298,6 +337,18 @@ void Game::Click(float x, float y)
         else
         {
             Key('e', true);
+        }
+    }
+    else if (world.view == View::Map && world.CanFastTravel())
+    {
+        const auto layout =
+            LayoutMap(world.districts, FullMapX, FullMapY, FullMapWidth, FullMapHeight, 28);
+        const int village = world.VillageAt(layout.GridAt({x, y}));
+        if (world.TravelToVillage(village))
+        {
+            ClearInput();
+            UpdateCharacterModels(true);
+            SnapCamera();
         }
     }
     else if (world.view == View::Explore && x > 1180 && y < 226)
@@ -702,6 +753,21 @@ void Game::DrawProp(const Prop& o)
         canvas.Ellipse(P(o.Position(), o.h * .78f) + Vec2{6 * zoom, -2 * zoom}, 2 * zoom, 2 * zoom,
                        Gold);
     }
+    else if (o.kind == PropKind::Rock)
+    {
+        Box(o.Position(), o.Width(), o.Depth(), 0, o.h * .7f, Color(0x737e75), Color(0x515e59),
+            Color(0x374743));
+        Box(o.Position(), o.Width() * .62f, o.Depth() * .65f, o.h * .7f, o.h * .3f,
+            Color(0x889187), Color(0x636f67), Color(0x48554e));
+    }
+    else if (o.kind == PropKind::GroundCover)
+    {
+        for (int i = -2; i <= 2; ++i)
+        {
+            const Vec2 tip = P(o.Position() + Vec2{.11f * i, -.08f * i}, o.h - std::abs(i) * 3);
+            canvas.Line(s + Vec2{i * 2 * zoom, 0}, tip, Color(0x829173), 2 * zoom);
+        }
+    }
     else if (o.kind == PropKind::Relay)
     {
         Color light = world.restored[o.variant] ? Teal : Gold;
@@ -869,30 +935,10 @@ void Game::Paragraph(float x, float y, const std::wstring& text, float width, in
 
 void Game::Map(float x, float y, float w, float h, bool full)
 {
-    Vec2 minimum = {1e9f, 1e9f}, maximum = {-1e9f, -1e9f};
-    for (const auto& district : world.districts)
-    {
-        for (float gx : {district.x0 - .5f, district.x1 + .5f})
-        {
-            for (float gy : {district.y0 - .5f, district.y1 + .5f})
-            {
-                Vec2 p = GameWorld::Project({gx, gy});
-                minimum.x = (std::min)(minimum.x, p.x);
-                minimum.y = (std::min)(minimum.y, p.y);
-                maximum.x = (std::max)(maximum.x, p.x);
-                maximum.y = (std::max)(maximum.y, p.y);
-            }
-        }
-    }
-    float margin = full ? 28.f : 7.f;
-    float scale = (std::min)((w - margin * 2) / (maximum.x - minimum.x),
-                             (h - margin * 2) / (maximum.y - minimum.y));
-    Vec2 center = (minimum + maximum) * .5f;
-    auto point = [&](Vec2 g)
-    {
-        Vec2 p = (GameWorld::Project(g) - center) * scale;
-        return Vec2{x + w * .5f + p.x, y + h * .5f + p.y};
-    };
+    const auto layout = LayoutMap(world.districts, x, y, w, h, full ? 28.f : 7.f);
+    auto point = [&](Vec2 grid) { return layout.Point(grid); };
+    const bool travel = full && world.CanFastTravel();
+    const int hovered = travel && mouseInside ? world.VillageAt(layout.GridAt(mouse)) : -1;
     for (const auto& district : world.districts)
     {
         int tile = district.kind;
@@ -902,6 +948,10 @@ void Game::Map(float x, float y, float w, float h, bool full)
                     : tile == 3 ? 0x665054
                                 : 0x42565e,
                     .9f);
+        if (district.kind == hovered && world.HasVisitedVillage(hovered))
+        {
+            color = Teal.Fade(.43f);
+        }
         canvas.Quad(point({district.x0 - .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y1 + .5f}),
@@ -939,11 +989,19 @@ void Game::Map(float x, float y, float w, float h, bool full)
             {
                 population += entry.second.village == village.id;
             }
-            Vec2 v = point(village.center + Vec2{0, 17});
+            const Vec2 center = point(village.center);
+            const bool visited = world.HasVisitedVillage(village.id);
+            if (travel && visited)
+            {
+                const Vec2 icon = center + Vec2{0, -14};
+                canvas.Ellipse(icon, 7, 7, Ink);
+                Marker(icon, village.id == hovered ? White : Teal, 4);
+            }
+            Vec2 v = point(village.center + Vec2{0, 13});
             CenterText(v.x, v.y,
                        world.monitoring.villages[village.id].name + L" · " +
-                           std::to_wstring(population) + L"명",
-                       12, White);
+                           (visited ? std::to_wstring(population) + L"명" : L"미방문"),
+                       12, visited ? White : Muted);
         }
         CenterText(x + w * .5f, y + h + 12,
                    L"이웃 마을 중심 간 도보 약 30초 · 편지는 배달부가 도착한 뒤 전달됩니다.", 12,
@@ -1212,7 +1270,12 @@ void Game::Render()
             Panel(175, 92, 1090, 715, .98f);
             canvas.Text(218, 123, L"E L Y S I U M   /   행성 지도", 22, White, true);
             canvas.Text(220, 170, world.ObjectiveText(), 16, Gold);
-            Map(229, 240, 968, 418, true);
+            const bool travel = world.CanFastTravel();
+            canvas.Text(220, 200,
+                        travel ? L"빠른 이동  ·  직접 방문한 마을을 클릭하세요."
+                               : L"빠른 이동 잠김  ·  경비를 정리하고 중계기 하나를 복구하세요.",
+                        14, travel ? Teal : Muted);
+            Map(FullMapX, FullMapY, FullMapWidth, FullMapHeight, true);
             canvas.Line({220, 707}, {1215, 707}, Muted.Fade(.2f));
             Marker({227, 744}, Gold, 5);
             canvas.Text(245, 734, L"미복구 신호", 13, Muted);

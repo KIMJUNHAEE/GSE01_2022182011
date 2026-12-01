@@ -24,7 +24,7 @@ void Game::Draw(const Enemy& actor)
 
 void Game::Draw(const Character& actor)
 {
-    if (actor.captain && HasModel(actor.Id()))
+    if (HasModel(actor.Id()))
     {
         return;
     }

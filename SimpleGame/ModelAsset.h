@@ -12,6 +12,7 @@ struct ModelVertex
 {
     ModelVec3 position, normal;
     ModelVec4 color = {1, 1, 1, 1};
+    std::array<float, 2> uv0 = {}, uv1 = {};
     std::array<uint32_t, 8> joints = {};
     std::array<float, 8> weights = {};
 };
@@ -29,12 +30,20 @@ struct ModelMesh
     std::vector<ModelPrimitive> primitives;
 };
 
+struct ModelTexture
+{
+    std::vector<unsigned char> encoded;
+    int wrapS, wrapT;
+};
+
 struct ModelMaterial
 {
     std::string name;
     ModelVec4 baseColor = {1, 1, 1, 1};
     ModelVec3 emissive;
     float alphaCutoff = 0;
+    int baseTexture = -1, emissiveTexture = -1;
+    int baseUv = 0, emissiveUv = 0;
     bool blend = false, unlit = false;
 };
 
@@ -89,6 +98,7 @@ struct ModelAsset
     std::filesystem::path source;
     std::vector<ModelMesh> meshes;
     std::vector<ModelMaterial> materials;
+    std::vector<ModelTexture> textures;
     std::vector<ModelNode> nodes;
     std::vector<size_t> hierarchyOrder;
     std::vector<ModelSkin> skins;

@@ -10,8 +10,16 @@
       "fit_footprint": true
     },
     "Prop.Tree": {
-      "assets": ["SM_ELY_NAT_003_PrunedTree", "SM_ELY_NAT_000_RockTall", "SM_ELY_NAT_001_RockFlat", "SM_ELY_NAT_002_DryGrass"],
+      "assets": ["SM_ELY_NAT_003_PrunedTree", "SM_RUI_NAT_002_FossilTree"],
+      "scale": 1.05
+    },
+    "Prop.Rock": {
+      "assets": ["SM_ELY_NAT_000_RockTall", "SM_ELY_NAT_001_RockFlat"],
       "scale": 0.85
+    },
+    "Prop.GroundCover": {
+      "assets": ["SM_ELY_NAT_002_DryGrass", "SM_RUI_NAT_003_Fern"],
+      "scale": 1.15
     },
     "Prop.Crate": {
       "assets": ["SM_COM_PROP_000_CargoCrate"],

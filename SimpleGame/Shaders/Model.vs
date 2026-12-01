@@ -6,6 +6,8 @@ layout(location = 3) in uvec4 a_Joints0;
 layout(location = 4) in vec4 a_Weights0;
 layout(location = 5) in uvec4 a_Joints1;
 layout(location = 6) in vec4 a_Weights1;
+layout(location = 7) in vec2 a_Uv0;
+layout(location = 8) in vec2 a_Uv1;
 
 layout(std140) uniform SkinBlock
 {
@@ -21,6 +23,8 @@ uniform vec2 u_CanvasSize;
 uniform vec2 u_CanvasOrigin;
 out vec3 normal;
 out vec4 vertexColor;
+out vec2 uv0;
+out vec2 uv1;
 
 void main()
 {
@@ -41,4 +45,6 @@ void main()
     mat3 basis = mat3(transform);
     normal = abs(determinant(basis)) > 0.0000001 ? transpose(inverse(basis)) * a_Normal : a_Normal;
     vertexColor = a_Color;
+    uv0 = vec2(a_Uv0.x, 1.0 - a_Uv0.y);
+    uv1 = vec2(a_Uv1.x, 1.0 - a_Uv1.y);
 }

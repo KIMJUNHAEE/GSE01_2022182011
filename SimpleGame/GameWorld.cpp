@@ -90,6 +90,7 @@ void GameWorld::Start()
     if (!runStarted)
     {
         runStarted = true;
+        TrackVillageVisit();
         monitoring.Record(time, "exploration_started", L"개척자가 탐사를 시작했습니다.", 0);
         quest = 1;
         Notify(L"엘리시움 탐사 · 마을 5곳과 주민 150명. M으로 지도와 다음 정착지를 확인하세요.");
@@ -122,6 +123,7 @@ void GameWorld::Update(float dt)
         walking = captainWalking = false;
         return;
     }
+    TrackVillageVisit();
     scanCooldown = (std::max)(0.f, scanCooldown - dt);
     if (scanWave >= 0)
     {
@@ -275,7 +277,7 @@ void GameWorld::UpdateNearby()
             nearby = p.Id();
         }
     }
-    if (nearby == InvalidActor)
+    if (nearby == InvalidActor || (quest == 3 && ship != InvalidActor))
     {
         nearby = ship;
     }
@@ -298,6 +300,111 @@ void GameWorld::Notify(const std::wstring& text)
 int GameWorld::RestoredCount() const
 {
     return (int)std::count(restored.begin(), restored.end(), true);
+}
+
+int GameWorld::VillageAt(Vec2 position) const
+{
+    for (auto district = districts.rbegin(); district != districts.rend(); ++district)
+    {
+        if (district->kind >= 0 && district->kind < PlanetRules::VillageCount &&
+            position.x >= district->x0 - .5f && position.x <= district->x1 + .5f &&
+            position.y >= district->y0 - .5f && position.y <= district->y1 + .5f)
+        {
+            return district->kind;
+        }
+    }
+    return -1;
+}
+
+void GameWorld::TrackVillageVisit()
+{
+    if (PlayerActive())
+    {
+        const int village = VillageAt(PlayerPosition());
+        if (village >= 0)
+        {
+            visitedVillages[village] = true;
+        }
+    }
+}
+
+bool GameWorld::HasVisitedVillage(int village) const
+{
+    return village >= 0 && village < PlanetRules::VillageCount && visitedVillages[village];
+}
+
+bool GameWorld::CanFastTravel() const
+{
+    return RestoredCount() > 0 && PlayerActive();
+}
+
+bool GameWorld::CanFastTravelTo(int village) const
+{
+    return HasVisitedVillage(village) && CanFastTravel();
+}
+
+bool GameWorld::TravelToVillage(int village)
+{
+    if (view != View::Map || !CanFastTravelTo(village))
+    {
+        return false;
+    }
+    const auto* captain = scene.Find(captainId);
+    const bool bringCaptain = captain && captain->IsActive();
+    const auto enemies = scene.Actors<Enemy>();
+    auto safe = [&](Vec2 position, float radius)
+    {
+        if (!Walkable(position, radius))
+        {
+            return false;
+        }
+        for (const auto& enemy : enemies)
+        {
+            if (Distance(position, enemy.Position()) < 3.f)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    const Vec2 center = planet.villages[village].center;
+    const Vec2 companionOffsets[] = {{-.65f, .65f}, {.65f, .65f}, {-.65f, -.65f}, {.65f, -.65f}};
+    for (const Vec2 offset : {Vec2{}, Vec2{-4, 0}, Vec2{0, 4}, Vec2{4, 0}, Vec2{0, -4},
+                              Vec2{-6, 0}, Vec2{0, 6}, Vec2{6, 0}, Vec2{0, -6},
+                              Vec2{-5, -5}, Vec2{-5, 5}, Vec2{5, -5}, Vec2{5, 5}})
+    {
+        const Vec2 arrival = center + offset;
+        if (!safe(arrival, .22f))
+        {
+            continue;
+        }
+        if (bringCaptain)
+        {
+            const auto companion = std::find_if(
+                std::begin(companionOffsets), std::end(companionOffsets), [&](Vec2 step)
+                {
+                    return safe(arrival + step, .15f) &&
+                           ClearPath(arrival, arrival + step, .15f);
+                });
+            if (companion == std::end(companionOffsets))
+            {
+                continue;
+            }
+            SetCaptainPosition(arrival + *companion);
+        }
+        SetPlayerPosition(arrival);
+        trail.clear();
+        walking = captainWalking = captainFollowing = firing = false;
+        playerMoveSpeed = captainFollowSpeed = captainBlockedTime = captainRepathCooldown = 0;
+        view = View::Explore;
+        BuildFlow();
+        UpdateNearby();
+        const auto message = monitoring.villages[village].name + L"(으)로 빠르게 이동했습니다.";
+        Notify(message);
+        monitoring.Record(time, "village_fast_travel", message, village, playerId);
+        return true;
+    }
+    return false;
 }
 
 int GameWorld::MemoryCount() const
@@ -439,7 +546,7 @@ void GameWorld::Interact()
         }
         scanWave = 0;
         Notify(L"중계기 복구  " + std::to_wstring(RestoredCount()) +
-               L" / 3  ·  주민의 통신이 돌아옵니다.");
+               L" / 3  ·  M 지도에서 방문한 마을로 빠르게 이동할 수 있습니다.");
         if (RestoredCount() == 3)
         {
             quest = 2;

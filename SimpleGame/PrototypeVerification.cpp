@@ -723,6 +723,22 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
             }
             Require(bound, "Default model presentation missed a prop or resident after reset");
         }
+        std::array<int, 3> scenery = {};
+        for (const auto& prop : w.scene.Actors<Prop>())
+        {
+            if (prop.kind == PropKind::Rock || prop.kind == PropKind::GroundCover ||
+                (prop.kind == PropKind::Tree && prop.modelBinding.empty()))
+            {
+                Require(!prop.BlocksNavigation(), "Decorative scenery blocks navigation");
+                ++scenery[prop.kind == PropKind::Tree ? 0 : prop.kind == PropKind::Rock ? 1 : 2];
+            }
+        }
+        Require(scenery[0] + scenery[1] + scenery[2] >= 1800 &&
+                    std::all_of(scenery.begin(), scenery.end(), [](int count)
+                    {
+                        return count > 200;
+                    }),
+                "Map generation did not populate the denser mix of scenery");
         const size_t modelCount = w.scene.Actors<ModelActor>().size();
         Require(modelCount >= 331, "Completed world models are not enabled by default");
         game.Arrow(SpecialKey::ToggleModels, true);
@@ -739,6 +755,37 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.MouseButton(200, 610, false);
         game.Tick(.016f);
         Require(w.view == View::Explore && w.shotsFired == 0, "Title click fired into gameplay");
+        const ModelActor* hero = nullptr;
+        for (const auto& character : w.scene.Actors<Character>())
+        {
+            if (!character.captain)
+            {
+                for (ActorId child : character.Children())
+                {
+                    if (const auto* model = w.scene.Find<ModelActor>(child))
+                    {
+                        hero = model;
+                    }
+                }
+            }
+        }
+        Require(hero && hero->IsVisible() && hero->parts.size() == 1 &&
+                    !hero->parts.front().asset->textures.empty(),
+                "Textured 3D protagonist is missing from the player");
+        const auto& heroPose = *hero->parts.front().pose;
+        auto plays = [&](const char* clip)
+        {
+            return heroPose.ClipIndex() >= 0 && heroPose.Asset().clips[heroPose.ClipIndex()].name == clip;
+        };
+        Require(plays("Idle"), "The 3D protagonist did not start idle");
+        game.Key('d', true);
+        game.Tick(.05f);
+        Require(plays("Walk"), "Regular movement did not play the 3D walk clip");
+        game.SetRunning(true);
+        game.Tick(.05f);
+        Require(plays("Run"), "Sprint input did not play the 3D run clip");
+        game.ClearInput();
+        report << "PASS mixed decorative scenery and textured 3D protagonist idle/walk/run\n";
         game.MouseButton(900, 450, true);
         game.MouseButton(900, 450, false);
         game.Tick(.016f);
@@ -756,9 +803,29 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.Tick(.016f);
         Require(w.shotsFired == 1, "Letterbox input fired into gameplay");
         Capture(game, width, height, output / "02-farming-hud.bmp");
-        w.view = View::Map;
+        game.Key('m', true);
+        const Vec2 beforeTravel = w.PlayerPosition();
+        // Center of the fifth village on seed 42's full map, in logical canvas coordinates.
+        const Vec2 unvisitedClick = {971, 496};
+        const Vec2 landingClick = {437, 405};
+        Require(w.HasVisitedVillage(0) && !w.HasVisitedVillage(4),
+                "Only the starting village should count as visited at launch");
+        game.MouseButton(landingClick.x, landingClick.y, true);
+        game.MouseButton(landingClick.x, landingClick.y, false);
+        Require(w.view == View::Map && !w.CanFastTravel() &&
+                    GameWorld::Distance(w.PlayerPosition(), beforeTravel) < .001f,
+                "Map click travelled before a relay was restored");
         Capture(game, width, height, output / "03-random-map.bmp");
-        w.view = View::Explore;
+        game.Key('m', true);
+
+        GameWorld guarded(42);
+        guarded.Start();
+        guarded.SetPlayerPosition(guarded.RelayPosition(0) + Vec2{.9f, 0});
+        guarded.Update(0);
+        Require(guarded.nearby == guarded.relays[0], "Guarded relay test is out of range");
+        guarded.Interact();
+        Require(guarded.HasVisitedVillage(1), "Entering a village did not record the visit");
+        Require(!guarded.CanFastTravel(), "A guarded relay incorrectly unlocked travel");
         report << "PASS UI click consumption, short click, release, map fire reset, letterbox "
                   "rejection\n";
 
@@ -776,6 +843,58 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
             w.Interact();
             FinishDialogue(w);
             Require(w.restored[i], "Relay is not interactable on the random map");
+            if (i == 0)
+            {
+                Require(w.CanFastTravel(), "The first restored relay did not unlock travel");
+                Require(w.CanFastTravelTo(0) && w.CanFastTravelTo(1) && !w.CanFastTravelTo(4),
+                        "Travel eligibility did not match the player's visited villages");
+                guarded.restored = w.restored;
+                guarded.SetCaptainPosition(guarded.rooms[4]);
+                guarded.Update(0);
+                guarded.view = View::Map;
+                const Vec2 guardedOrigin = guarded.PlayerPosition();
+                Require(!guarded.TravelToVillage(4) && guarded.view == View::Map &&
+                            GameWorld::Distance(guarded.PlayerPosition(), guardedOrigin) < .001f,
+                        "Companion arrival unlocked travel for the player");
+                guarded.SetCaptainPosition(guardedOrigin);
+                for (int village = 0; village < PlanetRules::VillageCount; ++village)
+                {
+                    guarded.view = View::Explore;
+                    guarded.SetPlayerPosition(guarded.rooms[village] + Vec2{9, 0});
+                    guarded.Update(0);
+                    guarded.view = View::Map;
+                    Require(guarded.TravelToVillage(village),
+                            "A village had no safe arrival with its original enemies");
+                    for (const auto& enemy : guarded.scene.Actors<Enemy>())
+                    {
+                        Require(GameWorld::Distance(guarded.PlayerPosition(), enemy.Position()) >= 3,
+                                "Fast travel landed near an active enemy");
+                    }
+                }
+
+                game.Key('m', true);
+                const Vec2 beforeBlockedClick = w.PlayerPosition();
+                game.MouseButton(unvisitedClick.x, unvisitedClick.y, true);
+                game.MouseButton(unvisitedClick.x, unvisitedClick.y, false);
+                Require(w.view == View::Map &&
+                            GameWorld::Distance(w.PlayerPosition(), beforeBlockedClick) < .001f,
+                        "Clicking an unvisited village allowed fast travel");
+                game.MouseButton(720, 310, true);
+                game.MouseButton(720, 310, false);
+                Require(w.view == View::Map, "Clicking wilderness closed the map");
+                game.Pointer(landingClick.x, landingClick.y);
+                Capture(game, width, height, output / "03-fast-travel-unlocked.bmp");
+                const int shots = w.shotsFired;
+                game.MouseButton(landingClick.x, landingClick.y, true);
+                game.Tick(.016f);
+                game.MouseButton(landingClick.x, landingClick.y, false);
+                Require(w.view == View::Explore && w.shotsFired == shots &&
+                            GameWorld::Distance(w.PlayerPosition(), w.rooms[0]) < 8 &&
+                            GameWorld::Distance(w.PlayerPosition(), w.CaptainPosition()) < 1.5f &&
+                            w.Walkable(w.PlayerPosition()) && w.Walkable(w.CaptainPosition(), .15f),
+                        "Map click failed to bring the player and companion to the chosen village");
+                report << "PASS guarded relay, visited-only travel, all villages and safe map click\n";
+            }
         }
         Require(w.quest == 2, "Three relays did not unlock the boss objective");
         w.bossDefeated = false;
@@ -825,6 +944,9 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
 
         game.world = GameWorld(42);
         w.Start();
+        w.SetPlayerPosition(w.rooms[1]);
+        w.Update(0);
+        Require(w.HasVisitedVillage(1), "Retry setup did not register a visit");
         w.invulnerability = 0;
         w.DamagePlayer(9999);
         Require(w.view == View::Defeat && !w.firing, "Player death did not stop exploration");
@@ -833,7 +955,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.Key('r', true);
         Require(w.view == View::Explore && w.mapSeed == seed && w.stats.level == 1 &&
                     w.stats.weaponTier == 0 && w.kills == 0 && !w.bossActive && !w.bossDefeated &&
-                    w.scene.Actors<Loot>().empty() && w.scene.Actors<Projectile>().empty(),
+                    w.scene.Actors<Loot>().empty() && w.scene.Actors<Projectile>().empty() &&
+                    w.HasVisitedVillage(0) && !w.HasVisitedVillage(1),
                 "Retry leaked state or changed the requested seed");
         GLFWwindow* window = glfwGetCurrentContext();
         Require(window != nullptr, "Verification lost its GLFW OpenGL context");

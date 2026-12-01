@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ModelRenderer.h"
 #include "ShaderLoader.h"
+#include "Dependencies/stb_image.h"
 #include <cstddef>
 #include <stdexcept>
 #include <limits>
@@ -15,6 +16,7 @@ namespace
             // Explicit contract with Canvas: no per-actor glGet* driver round trips.
             // Both renderers bind their own program, VAO, buffers and textures before drawing.
             glBindVertexArray(0);
+            glActiveTexture(GL_TEXTURE0);
             glDepthMask(GL_TRUE);
             glDisable(GL_DEPTH_TEST);
             glDisable(GL_CULL_FACE);
@@ -52,6 +54,11 @@ ModelRenderer::ModelRenderer()
     viewSizeUniform = glGetUniformLocation(program, "u_CanvasSize");
     viewOriginUniform = glGetUniformLocation(program, "u_CanvasOrigin");
     glUniformBlockBinding(program, glGetUniformBlockIndex(program, "SkinBlock"), 2);
+    baseUvUniform = glGetUniformLocation(program, "u_BaseUv");
+    emissiveUvUniform = glGetUniformLocation(program, "u_EmissiveUv");
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program, "u_BaseTexture"), 0);
+    glUniform1i(glGetUniformLocation(program, "u_EmissiveTexture"), 1);
     glGenBuffers(1, &bones);
     if (!bones)
     {
@@ -75,6 +82,8 @@ void ModelRenderer::ClearCache()
 {
     for (auto& entry : cache)
     {
+        const auto& textures = entry.second.textures;
+        glDeleteTextures((GLsizei)textures.size(), textures.data());
         for (auto& primitives : entry.second.meshes)
         {
             for (auto& mesh : primitives)
@@ -104,6 +113,10 @@ std::shared_ptr<const ModelAsset> ModelRenderer::MergeAssembly(const ModelActor&
     key.reserve(actor.parts.size());
     for (const auto& part : actor.parts)
     {
+        if (!part.asset->textures.empty())
+        {
+            return {};
+        }
         key.push_back(reinterpret_cast<uintptr_t>(part.asset.get()));
     }
     key.push_back(0);
@@ -264,6 +277,38 @@ const ModelRenderer::GpuAsset& ModelRenderer::Upload(
     gpu.owner = source;
     try
     {
+        gpu.textures.resize(asset.textures.size());
+        glActiveTexture(GL_TEXTURE0);
+        glGenTextures((GLsizei)gpu.textures.size(), gpu.textures.data());
+        stbi_set_flip_vertically_on_load(true);
+        for (size_t i = 0; i < asset.textures.size(); ++i)
+        {
+            const auto& texture = asset.textures[i];
+            const auto* bytes = texture.encoded.data();
+            const int length = (int)texture.encoded.size();
+            int width = 0, height = 0, channels = 0;
+            if (!gpu.textures[i] ||
+                !stbi_info_from_memory(bytes, length, &width, &height, &channels) ||
+                width > 8192 || height > 8192)
+            {
+                throw std::runtime_error("Invalid model texture");
+            }
+            std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+                stbi_load_from_memory(bytes, length, &width, &height, &channels, STBI_rgb_alpha),
+                stbi_image_free);
+            if (!pixels)
+            {
+                throw std::runtime_error("Cannot decode model texture");
+            }
+            glBindTexture(GL_TEXTURE_2D, gpu.textures[i]);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA,
+                         GL_UNSIGNED_BYTE, pixels.get());
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, texture.wrapS);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, texture.wrapT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glGenerateMipmap(GL_TEXTURE_2D);
+        }
         gpu.meshes.resize(asset.meshes.size());
         for (size_t i = 0; i < asset.meshes.size(); ++i)
         {
@@ -291,9 +336,10 @@ const ModelRenderer::GpuAsset& ModelRenderer::Upload(
                                           offsetof(ModelVertex, joints),
                                           offsetof(ModelVertex, weights),
                                           offsetof(ModelVertex, joints) + 4 * sizeof(uint32_t),
-                                          offsetof(ModelVertex, weights) + 4 * sizeof(float)};
-                const GLint sizes[] = {3, 3, 4, 4, 4, 4, 4};
-                for (GLuint attribute = 0; attribute < 7; ++attribute)
+                                          offsetof(ModelVertex, weights) + 4 * sizeof(float),
+                                          offsetof(ModelVertex, uv0), offsetof(ModelVertex, uv1)};
+                const GLint sizes[] = {3, 3, 4, 4, 4, 4, 4, 2, 2};
+                for (GLuint attribute = 0; attribute < std::size(sizes); ++attribute)
                 {
                     glEnableVertexAttribArray(attribute);
                     if (attribute == 3 || attribute == 5)
@@ -416,6 +462,19 @@ void ModelRenderer::Draw(const ModelActor& actor, Vec2 foot, float zoom, Canvas&
                                 material.emissive.z);
                     glUniform1f(cutoffUniform, material.alphaCutoff);
                     glUniform1i(unlitUniform, material.unlit ? 1 : 0);
+                    glUniform1i(baseUvUniform, material.baseTexture >= 0 ? material.baseUv : -1);
+                    glUniform1i(emissiveUvUniform,
+                                material.emissiveTexture >= 0 ? material.emissiveUv : -1);
+                    if (material.baseTexture >= 0)
+                    {
+                        glActiveTexture(GL_TEXTURE0);
+                        glBindTexture(GL_TEXTURE_2D, gpu.textures[material.baseTexture]);
+                    }
+                    if (material.emissiveTexture >= 0)
+                    {
+                        glActiveTexture(GL_TEXTURE1);
+                        glBindTexture(GL_TEXTURE_2D, gpu.textures[material.emissiveTexture]);
+                    }
                     const auto& mesh = gpu.meshes[node.mesh][p];
                     glBindVertexArray(mesh.vao);
                     glDrawElements(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr);

@@ -8,6 +8,20 @@
 
 namespace
 {
+    ModelMotion ReadMotion(const nlohmann::json& row)
+    {
+        ModelMotion motion;
+        motion.loop = row.at("loop").get<bool>();
+        motion.suggestedSpeed = row.value("suggested_speed_mps", 0.f);
+        motion.headingDegrees = row.value("heading_delta_degrees", 0.f);
+        if (!std::isfinite(motion.suggestedSpeed) || motion.suggestedSpeed < 0 ||
+            !std::isfinite(motion.headingDegrees))
+        {
+            throw std::runtime_error("Invalid clip motion metadata");
+        }
+        return motion;
+    }
+
     nlohmann::json Json(const std::filesystem::path& path)
     {
         std::ifstream input(path);
@@ -140,17 +154,8 @@ void ModelLibrary::Reload()
         RequireSchema(clips, clipFile, 2);
         for (const auto& row : clips.at("clips"))
         {
-            ModelMotion motion;
-            motion.loop = row.at("loop").get<bool>();
-            motion.suggestedSpeed = row.value("suggested_speed_mps", 0.f);
-            motion.headingDegrees = row.value("heading_delta_degrees", 0.f);
-            if (!std::isfinite(motion.suggestedSpeed) || motion.suggestedSpeed < 0 ||
-                !std::isfinite(motion.headingDegrees))
-            {
-                throw std::runtime_error("Invalid clip motion metadata");
-            }
             newRigMotions[row.at("rig_id").get<std::string>()]
-                         [row.at("clip_id").get<std::string>()] = motion;
+                         [row.at("clip_id").get<std::string>()] = ReadMotion(row);
         }
     }
     const auto bindingFile = root.parent_path().parent_path() / "LowPolyBindings.json";
@@ -271,6 +276,23 @@ void ModelLibrary::Reload()
             {
                 throw std::runtime_error("Duplicate palette index");
             }
+        }
+    }
+    const auto playerRoot = root.parent_path() / "Protagonist3D";
+    const auto playerMesh = playerRoot / "Meshes/PLAYER_Stelle_Tripo_20k.glb";
+    if (std::filesystem::exists(playerMesh))
+    {
+        const auto playerId = playerMesh.stem().u8string();
+        const auto playerClips = playerRoot / "Data/animation_clips.json";
+        const auto clips = Json(playerClips);
+        RequireSchema(clips, playerClips, 1);
+        const auto rigId = clips.at("rig_id").get<std::string>();
+        newFiles.emplace(playerId, playerMesh);
+        newBindings.emplace("Player.Stelle", ModelBinding{{playerId}, 1.16f});
+        newAssetRigs.emplace(playerId, rigId);
+        for (const auto& row : clips.at("clips"))
+        {
+            newRigMotions[rigId][row.at("clip_id").get<std::string>()] = ReadMotion(row);
         }
     }
     for (const auto& binding : newBindings)
