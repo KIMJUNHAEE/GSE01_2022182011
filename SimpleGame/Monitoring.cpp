@@ -504,6 +504,10 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     progress.Text("recoveryObjective", world.RecoveryText());
     progress.Bool("waterSupplyRestored", world.planet.recovery.stage == RecoveryStage::Complete);
     progress.Bool("repairAssisted", world.planet.recovery.playerHelped);
+    progress.Num("gardenStage", (int)world.planet.garden.stage);
+    progress.Bool("gardenRestored", world.planet.garden.stage == GardenStage::Complete);
+    progress.Bool("gardenDeliveredByPlayer", world.planet.garden.deliveredByPlayer);
+    progress.Text("selectedProject", world.planet.gardenSelected ? "garden" : "water_supply");
     root.Num("schemaVersion", 1);
     root.Text("type", "world_snapshot");
     root.Text("sessionId", world.monitoring.sessionId);

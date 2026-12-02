@@ -160,6 +160,11 @@ void GameWorld::UpdateCombat(float dt)
             respawn[camp] = 25;
             continue;
         }
+        if (camp == 1 && planet.garden.stage != GardenStage::WaitingForParts)
+        {
+            respawn[camp] = 25;
+            continue;
+        }
         respawn[camp] -= dt;
         if (respawn[camp] <= 0 &&
             Distance(Project(PlayerPosition()), Project(rooms[camp + 1])) > 400)

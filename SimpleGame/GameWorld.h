@@ -138,6 +138,13 @@ public:
     std::wstring RecoveryBubble(ActorId actor) const;
     Vec2 RecoveryObjective() const;
     bool IsRecoveryParticipant(ActorId actor) const;
+    bool IsGardenParticipant(ActorId actor) const;
+    std::wstring GardenText() const;
+    std::wstring GardenHint() const;
+    Vec2 GardenObjective() const;
+    std::wstring ProjectText() const;
+    std::wstring ProjectHint() const;
+    const std::vector<std::wstring>& ProjectHistory() const;
 
     static Vec2 Unproject(Vec2 screen)
     {
@@ -185,6 +192,11 @@ private:
     void GenerateRecovery();
     void UpdateRecovery(float dt);
     void SetRecoveryStage(RecoveryStage stage, const std::wstring& message);
+    void GenerateGarden();
+    void UpdateGarden(float dt);
+    void SetGardenStage(GardenStage stage, const std::wstring& message);
+    bool InteractGarden(ActorId actor);
+    bool ApproachResident(ActorId actor, Vec2 target, int village);
     bool BeginResidentRoute(ResidentProfile& resident, Vec2 target, ResidentActivity activity,
                             int destination);
     void FinishResidentRoute(ResidentProfile& resident);

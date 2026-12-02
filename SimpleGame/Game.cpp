@@ -280,6 +280,12 @@ void Game::Key(unsigned char key, bool down)
         ClearInput();
         return;
     }
+    if (key == 9 && world.view != View::Pause)
+    {
+        world.planet.gardenSelected = !world.planet.gardenSelected;
+        ClearInput();
+        return;
+    }
     if (world.view == View::Pause)
     {
         if (key == 13)
@@ -881,7 +887,21 @@ void Game::DrawCitizenIndicators(const Prop& prop)
     {
         CenterText(foot.x, foot.y - 84 * zoom, L"정비공 테오", 11, Teal);
     }
-    const auto bubble = world.RecoveryBubble(prop.Id());
+    if (prop.Id() == world.planet.garden.gardener)
+    {
+        CenterText(foot.x, foot.y - 84 * zoom, L"재배 담당 미라", 11, Teal);
+    }
+    auto bubble = world.RecoveryBubble(prop.Id());
+    if (prop.Id() == world.planet.garden.gardener &&
+        world.planet.garden.stage == GardenStage::Installing)
+    {
+        bubble = L"부품이 왔으니, 다시 길러 볼까요!";
+    }
+    if (prop.Id() == world.planet.garden.courier &&
+        world.planet.garden.stage == GardenStage::Returning && world.planet.garden.workTime > 0)
+    {
+        bubble = L"미라 씨, 교체 부품을 가져왔어요.";
+    }
     if (!bubble.empty() && GameWorld::Distance(prop.Position(), world.PlayerPosition()) < 9)
     {
         const Vec2 anchor = P(prop.Position(), 108);
@@ -924,6 +944,39 @@ void Game::WorldScene()
             canvas.Rect(foot.x - width / 2, foot.y - 61 * zoom,
                         width * Clamp(recovery.interactionTime / 10, 0, 1), 5 * zoom, Gold);
         }
+    }
+    const auto& garden = world.planet.garden;
+    const auto* bed = world.scene.Find(garden.bed);
+    if (bed && bed->IsVisible() && InView(*bed))
+    {
+        const bool growing = garden.stage == GardenStage::Complete;
+        const Vec2 foot = P(bed->Position());
+        CenterText(foot.x, foot.y - 73 * zoom, growing ? L"정원 재배대 · 가동 중"
+                                                     : L"정원 재배대 · 교체 부품 필요",
+                   12, growing ? Teal : Gold);
+        if (growing)
+        {
+            for (int i = 0; i < 5; ++i)
+            {
+                const Vec2 stem = P(bed->Position() + Vec2{-.4f + i * .2f, 0}, 22);
+                const Vec2 leaf = stem + Vec2{std::sin(world.time * 2 + i) * 2, -22 * zoom};
+                canvas.Line(stem, leaf, Teal, 2 * zoom);
+                canvas.Ellipse(leaf, 5 * zoom, 3 * zoom, Color(0xa8c98c));
+            }
+        }
+        else if (garden.stage == GardenStage::Installing)
+        {
+            canvas.Rect(foot.x - 32 * zoom, foot.y - 54 * zoom, 64 * zoom, 5 * zoom, Ink);
+            canvas.Rect(foot.x - 32 * zoom, foot.y - 54 * zoom,
+                        64 * zoom * Clamp(garden.workTime / 8, 0, 1), 5 * zoom, Teal);
+        }
+    }
+    const auto* parts = world.scene.Find(garden.parts);
+    if (parts && parts->IsVisible() && InView(*parts))
+    {
+        Marker(P(parts->Position(), 55), Teal, 5 * zoom);
+        CenterText(P(parts->Position()).x, P(parts->Position(), 81).y,
+                   L"정원 교체 부품 · E 회수", 12, Teal);
     }
     DrawAimGuide();
 }
@@ -1044,6 +1097,10 @@ void Game::Map(float x, float y, float w, float h, bool full)
     {
         Marker(point(world.RecoveryObjective()), Teal, full ? 6.f : 3.f);
     }
+    if (world.planet.garden.stage != GardenStage::Complete)
+    {
+        Marker(point(world.GardenObjective()), Color(0xa8c98c), full ? 6.f : 3.f);
+    }
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
         canvas.Ellipse(point(enemy.Position()), full ? 3.f : 1.5f, full ? 3.f : 1.5f,
@@ -1096,9 +1153,9 @@ void Game::HUD()
     Paragraph(60, 232, world.ObjectiveText(), 270, 16, White, 26);
     canvas.Text(60, 274, L"J  항해 일지    ·    M  행성 지도", 11, Muted);
     Panel(42, 473, 306, 150, .8f);
-    canvas.Text(60, 484, L"마을의 변화  /  끊긴 편지", 12, Teal);
-    Paragraph(60, 512, world.RecoveryText(), 270, 14, White, 23);
-    Paragraph(60, 560, world.RecoveryHint(), 270, 12, Muted, 20);
+    canvas.Text(60, 484, L"TAB 의뢰 전환  /  주거구역 · 정원", 12, Teal);
+    Paragraph(60, 512, world.ProjectText(), 270, 14, White, 23);
+    Paragraph(60, 560, world.ProjectHint(), 270, 12, Muted, 20);
     Panel(1190, 34, 207, 187, .82f);
     canvas.Text(1205, 43, L"S E C T O R   0 7", 11, Muted);
     canvas.Text(1363, 42, L"M", 12, Gold);
@@ -1218,8 +1275,8 @@ void Game::Journal()
     Panel(230, 106, 980, 685, .97f);
     canvas.Text(275, 137, L"J O U R N A L   /   항해 일지", 16, Gold);
     canvas.Text(274, 180, L"아직 꺼지지 않은 별", 32, White, true);
-    canvas.Text(275, 235, world.RecoveryText(), 18, Teal);
-    const auto& history = world.planet.recovery.history;
+    canvas.Text(275, 235, world.ProjectText(), 18, Teal);
+    const auto& history = world.ProjectHistory();
     const size_t first = history.size() > 3 ? history.size() - 3 : 0;
     for (size_t i = first; i < history.size(); ++i)
     {
@@ -1247,7 +1304,7 @@ void Game::Journal()
                 L"MAP SEED  " + std::to_wstring(world.mapSeed) +
                     L"  ·  현재 탐사 내 성장 (종료 시 저장되지 않음)",
                 12, Muted);
-    canvas.Text(275, 738, L"동행  카엘  ·  노마드의 선장", 12, Muted);
+    canvas.Text(275, 738, L"TAB 의뢰 전환  ·  주거구역 / 정원", 12, Teal);
     canvas.Text(1000, 730, L"J / ESC  닫기", 12, Gold);
 }
 

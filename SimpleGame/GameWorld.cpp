@@ -251,6 +251,7 @@ void GameWorld::UpdateNearby()
         if (p.kind != PropKind::Citizen && p.kind != PropKind::Relay &&
             p.kind != PropKind::Memory && p.kind != PropKind::Core && p.kind != PropKind::Ship &&
             p.Id() != planet.recovery.pump &&
+            p.Id() != planet.garden.parts && p.Id() != planet.garden.bed &&
             planet.homes.find(p.Id()) == planet.homes.end())
         {
             continue;
@@ -271,12 +272,18 @@ void GameWorld::UpdateNearby()
         int priority = p.kind == PropKind::Citizen                       ? 1
                        : planet.homes.find(p.Id()) != planet.homes.end() ? 0
                                                                          : 2;
-        if (p.Id() == planet.recovery.pump || IsRecoveryParticipant(p.Id()))
+        if (p.Id() == planet.recovery.pump || IsRecoveryParticipant(p.Id()) ||
+            IsGardenParticipant(p.Id()) || p.Id() == planet.garden.bed)
         {
             priority = 3;
         }
         if (p.Id() == planet.recovery.pump &&
             planet.recovery.stage == RecoveryStage::Repairing && !planet.recovery.playerHelped)
+        {
+            priority = 4;
+        }
+        if (p.Id() == planet.garden.parts ||
+            (p.Id() == planet.garden.gardener && planet.garden.stage == GardenStage::PlayerCarrying))
         {
             priority = 4;
         }
@@ -445,6 +452,10 @@ void GameWorld::Interact()
         return;
     }
     const Prop& p = *target;
+    if (InteractGarden(p.Id()))
+    {
+        return;
+    }
     auto& recovery = planet.recovery;
     if (p.Id() == recovery.pump)
     {
@@ -710,7 +721,11 @@ void GameWorld::Scan()
 
 Vec2 GameWorld::Objective() const
 {
-    if (quest == 1 && RestoredCount() == 0 && planet.recovery.stage != RecoveryStage::Complete)
+    if (quest == 1 && planet.gardenSelected && planet.garden.stage != GardenStage::Complete)
+    {
+        return GardenObjective();
+    }
+    if (quest == 1 && !planet.gardenSelected && planet.recovery.stage != RecoveryStage::Complete)
     {
         return RecoveryObjective();
     }
@@ -741,7 +756,11 @@ Vec2 GameWorld::Objective() const
 
 std::wstring GameWorld::ObjectiveText() const
 {
-    if (quest == 1 && RestoredCount() == 0 && planet.recovery.stage != RecoveryStage::Complete)
+    if (quest == 1 && planet.gardenSelected && planet.garden.stage != GardenStage::Complete)
+    {
+        return GardenText();
+    }
+    if (quest == 1 && !planet.gardenSelected && planet.recovery.stage != RecoveryStage::Complete)
     {
         return RecoveryText();
     }
@@ -774,6 +793,15 @@ std::wstring GameWorld::NearbyText() const
         return L"";
     }
     const Prop& p = *target;
+    if (p.Id() == planet.garden.parts)
+    {
+        return L"정원 교체 부품 회수";
+    }
+    if (p.Id() == planet.garden.bed || p.Id() == planet.garden.gardener)
+    {
+        return planet.garden.stage == GardenStage::PlayerCarrying ? L"미라에게 교체 부품 전달"
+                                                                 : L"정원 재배 설비 상태 확인";
+    }
     if (p.Id() == planet.recovery.pump)
     {
         return planet.recovery.stage == RecoveryStage::Repairing && !planet.recovery.playerHelped

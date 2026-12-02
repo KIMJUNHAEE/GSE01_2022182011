@@ -18,6 +18,7 @@ void GameWorld::GenerateLevel()
     }
     GenerateVillagers();
     GenerateRecovery();
+    GenerateGarden();
     BuildNavigation();
     if (!ValidateNavigation() || !ValidatePlanet())
     {

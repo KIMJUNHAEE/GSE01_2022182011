@@ -29,6 +29,7 @@ namespace
                     GlfwInput::Character(GLFW_KEY_KP_2) == '2' &&
                     GlfwInput::Character(GLFW_KEY_ENTER) == 13 &&
                     GlfwInput::Character(GLFW_KEY_ESCAPE) == 27 &&
+                    GlfwInput::Character(GLFW_KEY_TAB) == 9 &&
                     GlfwInput::Character(GLFW_KEY_UNKNOWN) == 0,
                 "GLFW character/control-key mapping changed gameplay input");
         Require(GlfwInput::Special(GLFW_KEY_UP) == SpecialKey::Up &&
@@ -425,6 +426,81 @@ namespace
                 "Completed recovery repeated rewards or damaged house ownership");
     }
 
+    void VerifyGardenRecovery()
+    {
+        GameWorld manual(42);
+        manual.Start();
+        auto& garden = manual.planet.garden;
+        manual.SetPlayerPosition(manual.scene.Find(garden.parts)->Position() + Vec2{.9f, 0});
+        manual.Update(0);
+        Require(manual.nearby == garden.parts, "Garden cache cannot be reached for manual pickup");
+        manual.Interact();
+        Require(garden.stage == GardenStage::PlayerCarrying && garden.deliveredByPlayer &&
+                    !manual.scene.Find(garden.parts)->IsActive() && manual.planet.gardenSelected,
+                "Manual pickup did not reserve the unique garden part");
+        manual.scene.Clear<Enemy>();
+        for (int i = 0; i < 250; ++i)
+        {
+            manual.Update(.1f);
+        }
+        Require(garden.stage == GardenStage::PlayerCarrying,
+                "Garden installation happened before the player delivered the part");
+        manual.SetPlayerPosition(manual.scene.Find(garden.gardener)->Position() + Vec2{.9f, 0});
+        manual.Update(0);
+        Require(manual.nearby == garden.gardener, "Garden delivery did not prioritize its recipient");
+        manual.Interact();
+        Require(garden.stage == GardenStage::Installing, "Player could not deliver the garden part");
+        manual.view = View::Map;
+        manual.Update(20);
+        Require(garden.workTime == 0, "Garden installation continued while the map was paused");
+        manual.view = View::Explore;
+        for (int i = 0; i < 100; ++i)
+        {
+            manual.Update(.1f);
+        }
+        Require(garden.stage == GardenStage::Complete && manual.planet.villages[2].prosperity == 60,
+                "Manual garden delivery did not produce a lasting village benefit");
+        const auto historySize = garden.history.size();
+        const auto experience = manual.stats.experience;
+        manual.SetPlayerPosition(manual.scene.Find(garden.bed)->Position() + Vec2{0, 1});
+        manual.Update(0);
+        manual.Interact();
+        Require(garden.history.size() == historySize && manual.stats.experience == experience,
+                "Repeated garden interaction granted a second completion reward");
+
+        GameWorld autonomous(42);
+        autonomous.Start();
+        autonomous.scene.Clear<Enemy>();
+        autonomous.Update(.1f);
+        Require(autonomous.planet.garden.stage == GardenStage::Fetching &&
+                    autonomous.scene.Find(autonomous.planet.garden.parts)->IsActive(),
+                "Garden courier skipped the physical collection route");
+        GameWorld takeover = autonomous;
+        takeover.SetPlayerPosition(takeover.scene.Find(takeover.planet.garden.parts)->Position() +
+                                   Vec2{.9f, 0});
+        takeover.Update(0);
+        takeover.Interact();
+        Require(takeover.planet.garden.stage == GardenStage::PlayerCarrying &&
+                    takeover.planet.residents.at(takeover.planet.garden.courier).route.empty(),
+                "Player pickup raced with the courier and duplicated the part");
+        bool sawMeeting = false;
+        for (int i = 0; i < 1800 && autonomous.planet.garden.stage != GardenStage::Complete; ++i)
+        {
+            autonomous.Update(.1f);
+            const auto& project = autonomous.planet.garden;
+            if (project.stage == GardenStage::Returning && project.workTime > 0)
+            {
+                sawMeeting = true;
+                Require(GameWorld::Distance(autonomous.scene.Find(project.courier)->Position(),
+                                            autonomous.scene.Find(project.gardener)->Position()) < 1.2f,
+                        "Garden part transfer occurred without a real NPC meeting");
+            }
+        }
+        Require(sawMeeting && autonomous.planet.garden.stage == GardenStage::Complete &&
+                    !autonomous.planet.garden.deliveredByPlayer && autonomous.ValidatePlanet(),
+                "Autonomous garden transport did not complete with valid home ownership");
+    }
+
     void Capture(Game& game, int width, int height, const std::filesystem::path& file)
     {
         game.Render();
@@ -665,6 +741,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         report << "PASS monitoring schema, JSON escaping, bounded events, session identity\n";
         VerifyPlanetSimulation();
         VerifySettlementRecovery();
+        VerifyGardenRecovery();
+        report << "PASS garden manual/autonomous delivery, pickup arbitration, pause and completion\n";
         report << "PASS autonomous NPC handover, repair, pause, player assistance and lasting results\n";
         report
             << "PASS five villages, 150 residents, home ownership, delayed letters and migration\n";
@@ -1047,6 +1125,24 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         Capture(game, width, height, output / "10-recovery-complete.bmp");
         game.Key('j', true);
         Capture(game, width, height, output / "11-recovery-journal.bmp");
+        game.Key('j', true);
+        game.Key(GlfwInput::Character(GLFW_KEY_TAB), true);
+        Require(w.planet.gardenSelected, "Tab did not select the garden project through normal input");
+        for (int i = 0; i < 1500 && w.planet.garden.stage != GardenStage::Complete; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.planet.garden.stage == GardenStage::Complete, "Garden preview failed to complete");
+        w.SetPlayerPosition(w.rooms[2] + Vec2{0, 3});
+        w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "12-garden-complete.bmp");
+        game.Key('j', true);
+        Capture(game, width, height, output / "13-garden-journal.bmp");
+        game.Key(GlfwInput::Character(GLFW_KEY_TAB), true);
+        Require(!w.planet.gardenSelected && w.view == View::Journal,
+                "Journal project selection did not preserve the current UI");
         game.Key('j', true);
 
         game.world = GameWorld(42);

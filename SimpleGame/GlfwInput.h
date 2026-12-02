@@ -30,6 +30,8 @@ namespace GlfwInput
                 return 27;
             case GLFW_KEY_SPACE:
                 return ' ';
+            case GLFW_KEY_TAB:
+                return 9;
             default:
                 return 0;
         }
