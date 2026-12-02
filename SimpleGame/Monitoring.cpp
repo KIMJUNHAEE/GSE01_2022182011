@@ -500,6 +500,10 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     progress.Bool("bossDefeated", world.bossDefeated);
     progress.Text("objective", world.ObjectiveText());
     progress.Text("region", world.Region());
+    progress.Num("recoveryStage", (int)world.planet.recovery.stage);
+    progress.Text("recoveryObjective", world.RecoveryText());
+    progress.Bool("waterSupplyRestored", world.planet.recovery.stage == RecoveryStage::Complete);
+    progress.Bool("repairAssisted", world.planet.recovery.playerHelped);
     root.Num("schemaVersion", 1);
     root.Text("type", "world_snapshot");
     root.Text("sessionId", world.monitoring.sessionId);

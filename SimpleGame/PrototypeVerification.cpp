@@ -346,6 +346,85 @@ namespace
         }
     }
 
+    void VerifySettlementRecovery()
+    {
+        GameWorld world(42);
+        world.Start();
+        const auto courier = world.planet.recovery.courier;
+        const Vec2 waiting = world.scene.Find(courier)->Position();
+        for (int i = 0; i < 50; ++i)
+        {
+            world.Update(.1f);
+        }
+        Require(world.planet.recovery.stage == RecoveryStage::WaitingForRoad &&
+                    GameWorld::Distance(waiting, world.scene.Find(courier)->Position()) < .001f,
+                "Recovery courier departed through a guarded road");
+        world.scene.Clear<Enemy>();
+        world.Update(.1f);
+        Require(world.planet.recovery.stage == RecoveryStage::Delivering &&
+                    world.planet.lettersDelivered == 0,
+                "Opening the road skipped physical delivery");
+        world.view = View::Map;
+        world.Update(10);
+        Require(GameWorld::Distance(waiting, world.scene.Find(courier)->Position()) < .001f,
+                "Recovery advanced while the map was paused");
+        world.view = View::Explore;
+        world.SetPlayerPosition(world.rooms[4] + Vec2{0, 6});
+        bool sawHandover = false, sawBriefing = false;
+        for (int i = 0; i < 1800 && world.planet.recovery.stage != RecoveryStage::Repairing; ++i)
+        {
+            world.Update(.1f);
+            const auto& recovery = world.planet.recovery;
+            if (recovery.stage == RecoveryStage::HandingOver)
+            {
+                sawHandover = true;
+                Require(GameWorld::Distance(world.scene.Find(recovery.courier)->Position(),
+                                            world.scene.Find(recovery.recipient)->Position()) < 1,
+                        "Letter handover happened without an NPC meeting");
+            }
+            if (recovery.stage == RecoveryStage::BriefingEngineer)
+            {
+                sawBriefing = true;
+                Require(GameWorld::Distance(world.scene.Find(recovery.engineer)->Position(),
+                                            world.scene.Find(recovery.recipient)->Position()) < 1,
+                        "Repair request happened without the engineer meeting the resident");
+            }
+        }
+        Require(sawHandover && sawBriefing &&
+                    world.planet.recovery.stage == RecoveryStage::Repairing,
+                "Offscreen NPC cooperation failed to reach the repair site");
+        GameWorld assisted = world;
+        assisted.SetPlayerPosition(assisted.scene.Find(assisted.planet.recovery.pump)->Position() +
+                                   Vec2{.9f, 0});
+        assisted.Update(0);
+        Require(assisted.nearby == assisted.planet.recovery.pump,
+                "Repair assistance selected the wrong interaction target");
+        assisted.Interact();
+        const float helpedTime = assisted.planet.recovery.interactionTime;
+        assisted.Interact();
+        Require(assisted.planet.recovery.playerHelped &&
+                    assisted.planet.recovery.interactionTime == helpedTime,
+                "Repeated repair input applied duplicate assistance");
+        for (int i = 0; i < 110; ++i)
+        {
+            world.Update(.1f);
+            assisted.Update(.1f);
+        }
+        Require(world.planet.recovery.stage == RecoveryStage::Complete &&
+                    assisted.planet.recovery.stage == RecoveryStage::Complete &&
+                    !world.planet.recovery.playerHelped && world.planet.villages[1].prosperity == 74,
+                "Autonomous or assisted recovery failed to permanently improve the village");
+        const auto historySize = world.planet.recovery.history.size();
+        const int experience = world.stats.experience, level = world.stats.level;
+        for (int i = 0; i < 300; ++i)
+        {
+            world.Update(.1f);
+        }
+        Require(world.ValidatePlanet() && world.planet.recovery.history.size() == historySize &&
+                    world.stats.experience == experience && world.stats.level == level,
+                "Completed recovery repeated rewards or damaged house ownership");
+    }
+
     void Capture(Game& game, int width, int height, const std::filesystem::path& file)
     {
         game.Render();
@@ -585,6 +664,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         VerifyMonitoring();
         report << "PASS monitoring schema, JSON escaping, bounded events, session identity\n";
         VerifyPlanetSimulation();
+        VerifySettlementRecovery();
+        report << "PASS autonomous NPC handover, repair, pause, player assistance and lasting results\n";
         report
             << "PASS five villages, 150 residents, home ownership, delayed letters and migration\n";
         VerifyActorWorld();
@@ -941,6 +1022,32 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         Capture(game, width, height, output / "06-ending.bmp");
         report << "PASS random-map routes, companion, memories, relays, boss damage/reward, both "
                   "choices\n";
+
+        game.world = GameWorld(42);
+        w.Start();
+        w.scene.Clear<Enemy>();
+        for (int i = 0; i < 1000 && w.planet.recovery.stage != RecoveryStage::HandingOver; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.planet.recovery.stage == RecoveryStage::HandingOver,
+                "Recovery scene did not reach a visible handover");
+        w.SetPlayerPosition(w.rooms[1] + Vec2{0, 3});
+        w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "09-recovery-handover.bmp");
+        for (int i = 0; i < 1000 && w.planet.recovery.stage != RecoveryStage::Complete; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.planet.recovery.stage == RecoveryStage::Complete,
+                "Recovery scene did not reach the working water facility");
+        game.Tick(0);
+        Capture(game, width, height, output / "10-recovery-complete.bmp");
+        game.Key('j', true);
+        Capture(game, width, height, output / "11-recovery-journal.bmp");
+        game.Key('j', true);
 
         game.world = GameWorld(42);
         w.Start();

@@ -17,6 +17,7 @@ void GameWorld::GenerateLevel()
             Spawn(Prop(PropKind::Memory, rooms[i + 1] + Vec2{-2, -2}, .1f, .1f, 15, i, false)).Id();
     }
     GenerateVillagers();
+    GenerateRecovery();
     BuildNavigation();
     if (!ValidateNavigation() || !ValidatePlanet())
     {

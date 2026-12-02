@@ -145,6 +145,36 @@ void Game::Tick(float dt)
     if (modelsEnabled)
     {
         UpdateModelBindings();
+        const auto& recovery = world.planet.recovery;
+        if (recovery.stage == RecoveryStage::HandingOver ||
+            recovery.stage == RecoveryStage::BriefingEngineer ||
+            recovery.stage == RecoveryStage::Repairing)
+        {
+            const ActorId worker = recovery.stage == RecoveryStage::HandingOver
+                                       ? recovery.courier : recovery.engineer;
+            const ActorId target = recovery.stage == RecoveryStage::Repairing
+                                       ? recovery.pump : recovery.recipient;
+            const auto* subject = world.scene.Find(worker);
+            const auto* partner = world.scene.Find(target);
+            if (subject && partner)
+            {
+                for (const auto& pair : {std::make_pair(worker, target),
+                                         std::make_pair(target, worker)})
+                {
+                    const auto attachment = modelAttachments.find(pair.first);
+                    if (attachment != modelAttachments.end() && pair.first != recovery.pump)
+                    {
+                        auto* model = world.scene.Find<ModelActor>(attachment->second);
+                        const Vec2 delta = world.scene.Find(pair.second)->Position() -
+                                           world.scene.Find(pair.first)->Position();
+                        if (model)
+                        {
+                            model->yaw = std::atan2(delta.x, delta.y);
+                        }
+                    }
+                }
+            }
+        }
     }
     if (world.view != View::Explore)
     {
@@ -847,6 +877,18 @@ void Game::DrawCitizenIndicators(const Prop& prop)
     {
         CenterText(foot.x, foot.y - 84 * zoom, L"편지 배달부", 11, Teal);
     }
+    if (prop.Id() == world.planet.recovery.engineer)
+    {
+        CenterText(foot.x, foot.y - 84 * zoom, L"정비공 테오", 11, Teal);
+    }
+    const auto bubble = world.RecoveryBubble(prop.Id());
+    if (!bubble.empty() && GameWorld::Distance(prop.Position(), world.PlayerPosition()) < 9)
+    {
+        const Vec2 anchor = P(prop.Position(), 108);
+        const float width = canvas.Measure(bubble, 12) + 20;
+        canvas.Rect(anchor.x - width / 2, anchor.y - 5, width, 27, Ink.Fade(.93f));
+        CenterText(anchor.x, anchor.y, bubble, 12, White);
+    }
     if (resident->second.storyResident && world.quest < 3)
     {
         Marker(P(prop.Position(), 88 + std::sin(world.time * 2) * 4), Gold, 6 * zoom);
@@ -856,6 +898,33 @@ void Game::DrawCitizenIndicators(const Prop& prop)
 void Game::WorldScene()
 {
     world.scene.Draw(*this);
+    const auto& recovery = world.planet.recovery;
+    const auto* pump = world.scene.Find(recovery.pump);
+    if (pump && pump->IsVisible() && InView(*pump))
+    {
+        const bool complete = recovery.stage == RecoveryStage::Complete;
+        const Vec2 foot = P(pump->Position());
+        const Color color = complete ? Teal : Gold;
+        canvas.Ellipse(foot, 28 * zoom, 13 * zoom, color.Fade(.75f), false, 2 * zoom);
+        CenterText(foot.x, foot.y - 78 * zoom, complete ? L"공동 급수대 · 가동 중"
+                                                     : L"공동 급수대 · 수리 필요", 12, color);
+        if (complete)
+        {
+            for (int i = 0; i < 7; ++i)
+            {
+                const float fall = std::fmod(world.time * 1.3f + i / 7.f, 1.f);
+                const Vec2 drop = P(pump->Position() + Vec2{.5f, .4f}, 35 * (1 - fall));
+                canvas.Line(drop, drop + Vec2{0, 5 * zoom}, Teal.Fade(.9f), 2 * zoom);
+            }
+        }
+        else if (recovery.stage == RecoveryStage::Repairing)
+        {
+            const float width = 64 * zoom;
+            canvas.Rect(foot.x - width / 2, foot.y - 61 * zoom, width, 5 * zoom, Ink);
+            canvas.Rect(foot.x - width / 2, foot.y - 61 * zoom,
+                        width * Clamp(recovery.interactionTime / 10, 0, 1), 5 * zoom, Gold);
+        }
+    }
     DrawAimGuide();
 }
 
@@ -971,6 +1040,10 @@ void Game::Map(float x, float y, float w, float h, bool full)
     }
     Marker(point(world.CorePosition()), world.bossDefeated ? Teal : Color(0xf17d7c),
            full ? 9.f : 4.f);
+    if (world.planet.recovery.stage != RecoveryStage::Complete)
+    {
+        Marker(point(world.RecoveryObjective()), Teal, full ? 6.f : 3.f);
+    }
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
         canvas.Ellipse(point(enemy.Position()), full ? 3.f : 1.5f, full ? 3.f : 1.5f,
@@ -1022,6 +1095,10 @@ void Game::HUD()
     canvas.Text(75, 205, L"현재의 여정", 12, Gold);
     Paragraph(60, 232, world.ObjectiveText(), 270, 16, White, 26);
     canvas.Text(60, 274, L"J  항해 일지    ·    M  행성 지도", 11, Muted);
+    Panel(42, 473, 306, 150, .8f);
+    canvas.Text(60, 484, L"마을의 변화  /  끊긴 편지", 12, Teal);
+    Paragraph(60, 512, world.RecoveryText(), 270, 14, White, 23);
+    Paragraph(60, 560, world.RecoveryHint(), 270, 12, Muted, 20);
     Panel(1190, 34, 207, 187, .82f);
     canvas.Text(1205, 43, L"S E C T O R   0 7", 11, Muted);
     canvas.Text(1363, 42, L"M", 12, Gold);
@@ -1141,10 +1218,13 @@ void Game::Journal()
     Panel(230, 106, 980, 685, .97f);
     canvas.Text(275, 137, L"J O U R N A L   /   항해 일지", 16, Gold);
     canvas.Text(274, 180, L"아직 꺼지지 않은 별", 32, White, true);
-    Paragraph(275, 243,
-              L"안전을 이유로 목소리를 잃은 행성. 세라는 닫힌 창문 너머의 별을 다시 보고 싶어 "
-              L"한다. 카엘과 함께 중계기를 연결하고, 주민들이 자신의 내일을 선택할 수 있도록 돕자.",
-              850, 18, Muted, 31);
+    canvas.Text(275, 235, world.RecoveryText(), 18, Teal);
+    const auto& history = world.planet.recovery.history;
+    const size_t first = history.size() > 3 ? history.size() - 3 : 0;
+    for (size_t i = first; i < history.size(); ++i)
+    {
+        canvas.Text(275, 273 + float(i - first) * 24, history[i], 13, Muted);
+    }
     canvas.Line({276, 349}, {1160, 349}, Muted.Fade(.25f));
     canvas.Text(275, 374, L"현재 목표", 13, Gold);
     canvas.Text(275, 403, world.ObjectiveText(), 21, White);

@@ -133,6 +133,11 @@ public:
     void SpreadNews(int village, const NewsBundle& news, ActorId carrier, bool letter);
     bool ConsiderMigration(ActorId resident);
     std::wstring TutorialText() const;
+    std::wstring RecoveryText() const;
+    std::wstring RecoveryHint() const;
+    std::wstring RecoveryBubble(ActorId actor) const;
+    Vec2 RecoveryObjective() const;
+    bool IsRecoveryParticipant(ActorId actor) const;
 
     static Vec2 Unproject(Vec2 screen)
     {
@@ -177,6 +182,9 @@ private:
     void GeneratePlanet();
     void GenerateVillagers();
     void UpdatePlanet(float dt);
+    void GenerateRecovery();
+    void UpdateRecovery(float dt);
+    void SetRecoveryStage(RecoveryStage stage, const std::wstring& message);
     bool BeginResidentRoute(ResidentProfile& resident, Vec2 target, ResidentActivity activity,
                             int destination);
     void FinishResidentRoute(ResidentProfile& resident);

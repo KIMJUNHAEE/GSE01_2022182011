@@ -154,7 +154,8 @@ void GameWorld::UpdateCombat(float dt)
     }
     for (int camp = 0; camp < 3; ++camp)
     {
-        if (restored[camp] || bossActive || bossDefeated || !CampClear(camp))
+        if (restored[camp] || bossActive || bossDefeated || !CampClear(camp) ||
+            (camp == 0 && planet.recovery.stage != RecoveryStage::WaitingForRoad))
         {
             respawn[camp] = 25;
             continue;

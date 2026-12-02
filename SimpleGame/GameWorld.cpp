@@ -250,6 +250,7 @@ void GameWorld::UpdateNearby()
     {
         if (p.kind != PropKind::Citizen && p.kind != PropKind::Relay &&
             p.kind != PropKind::Memory && p.kind != PropKind::Core && p.kind != PropKind::Ship &&
+            p.Id() != planet.recovery.pump &&
             planet.homes.find(p.Id()) == planet.homes.end())
         {
             continue;
@@ -270,6 +271,15 @@ void GameWorld::UpdateNearby()
         int priority = p.kind == PropKind::Citizen                       ? 1
                        : planet.homes.find(p.Id()) != planet.homes.end() ? 0
                                                                          : 2;
+        if (p.Id() == planet.recovery.pump || IsRecoveryParticipant(p.Id()))
+        {
+            priority = 3;
+        }
+        if (p.Id() == planet.recovery.pump &&
+            planet.recovery.stage == RecoveryStage::Repairing && !planet.recovery.playerHelped)
+        {
+            priority = 4;
+        }
         if (d < 1.8f && (priority > bestPriority || (priority == bestPriority && d < best)))
         {
             best = d;
@@ -435,6 +445,29 @@ void GameWorld::Interact()
         return;
     }
     const Prop& p = *target;
+    auto& recovery = planet.recovery;
+    if (p.Id() == recovery.pump)
+    {
+        if (recovery.stage == RecoveryStage::Repairing && !recovery.playerHelped)
+        {
+            recovery.playerHelped = true;
+            recovery.interactionTime += 5;
+            Notify(L"부품 조립을 도왔다. 수리 작업 5초 단축");
+            monitoring.Record(time, "repair_assisted", L"개척자가 테오의 수리를 도왔습니다.",
+                              1, p.Id());
+        }
+        else
+        {
+            Notify(RecoveryHint());
+        }
+        return;
+    }
+    if (p.Id() == recovery.courier || p.Id() == recovery.engineer)
+    {
+        const auto& resident = planet.residents.at(p.Id());
+        Say({{resident.name, RecoveryHint()}, {resident.name, RecoveryText()}});
+        return;
+    }
     auto house = planet.homes.find(p.Id());
     if (house != planet.homes.end())
     {
@@ -490,7 +523,16 @@ void GameWorld::Interact()
             }
             return;
         }
-        if (!metResident && quest < 3)
+        if (recovery.stage == RecoveryStage::Complete && quest < 3)
+        {
+            metResident = true;
+            quest = (std::max)(quest, 1);
+            Say({{L"세라", L"루나가 가져온 부품으로 테오가 급수 장치를 고쳤어요. 주민들이 다시 "
+                              L"광장에 모이기 시작했어요."},
+                 {L"카엘", L"우리가 길을 열자 사람들이 다음 일을 이어 갔군. 다른 마을의 중계기도 "
+                              L"연결해 보자."}});
+        }
+        else if (!metResident && quest < 3)
         {
             metResident = true;
             quest = (std::max)(quest, 1);
@@ -668,6 +710,10 @@ void GameWorld::Scan()
 
 Vec2 GameWorld::Objective() const
 {
+    if (quest == 1 && RestoredCount() == 0 && planet.recovery.stage != RecoveryStage::Complete)
+    {
+        return RecoveryObjective();
+    }
     if (quest == 0)
     {
         return ResidentPosition();
@@ -695,6 +741,10 @@ Vec2 GameWorld::Objective() const
 
 std::wstring GameWorld::ObjectiveText() const
 {
+    if (quest == 1 && RestoredCount() == 0 && planet.recovery.stage != RecoveryStage::Complete)
+    {
+        return RecoveryText();
+    }
     if (quest == 0)
     {
         return L"광장의 주민 세라와 대화하기";
@@ -724,6 +774,12 @@ std::wstring GameWorld::NearbyText() const
         return L"";
     }
     const Prop& p = *target;
+    if (p.Id() == planet.recovery.pump)
+    {
+        return planet.recovery.stage == RecoveryStage::Repairing && !planet.recovery.playerHelped
+                   ? L"부품 조립 돕기 · 수리 5초 단축"
+                   : L"공동 급수 장치 상태 확인";
+    }
     if (planet.homes.find(p.Id()) != planet.homes.end())
     {
         return L"집의 거주 정보 확인";

@@ -32,6 +32,28 @@ enum class ResidentActivity
     Migrating
 };
 
+enum class RecoveryStage
+{
+    WaitingForRoad,
+    Delivering,
+    HandingOver,
+    CallingEngineer,
+    BriefingEngineer,
+    GoingToPump,
+    Repairing,
+    Complete
+};
+
+struct SettlementRecovery
+{
+    RecoveryStage stage = RecoveryStage::WaitingForRoad;
+    ActorId courier = InvalidActor, recipient = InvalidActor, engineer = InvalidActor;
+    ActorId pump = InvalidActor;
+    float interactionTime = 0;
+    bool playerHelped = false;
+    std::vector<std::wstring> history;
+};
+
 // Only observations carried by letters or travellers enter another village's knowledge.
 struct VillageNews
 {
@@ -89,6 +111,7 @@ struct VillageRoad
 
 struct PlanetState
 {
+    SettlementRecovery recovery;
     std::array<VillageState, PlanetRules::VillageCount> villages;
     std::map<ActorId, ResidentProfile> residents;
     std::map<ActorId, NpcHome> homes;
