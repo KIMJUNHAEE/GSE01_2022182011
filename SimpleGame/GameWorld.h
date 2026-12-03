@@ -67,9 +67,14 @@ public:
     std::array<ActorId, 3> memories = {};
     std::array<bool, 3> found = {false, false, false};
     std::deque<DialogueLine> dialogue;
+    // Radio: 카엘's (and others') messages that play in the HUD without pausing the game.
+    std::deque<DialogueLine> radio;
+    float radioTime = 0;
     std::deque<Vec2> trail;
     ActorId nearby = InvalidActor;
     bool walking = false, captainWalking = false;
+    // Liv stands still beside 카엘 with nothing else to use: E starts a conversation with her.
+    bool captainNearby = false;
     float time = 0, scanCooldown = 0, scanWave = -1, toastTime = 0;
     std::wstring toast;
     PlayerStats stats;
@@ -209,6 +214,10 @@ public:
     void Advance();
     void Scan();
     void Notify(const std::wstring& text);
+    void Radio(const std::vector<DialogueLine>& lines);
+    float RadioDuration() const;
+    // During the chase 카엘 stays at the Nomad charging the jump drive.
+    bool CaptainAtShip() const;
     int RestoredCount() const;
     int VillageAt(Vec2 position) const;
     bool HasVisitedVillage(int village) const;
@@ -294,6 +303,9 @@ private:
     float captainRepathCooldown = 0;
     bool captainFollowing = false;
     bool runStarted = false, metResident = false;
+    int survivalCallout = 0, kaelTalk = 0;
+    void TalkToKael();
+    void TalkToResident(const Prop& prop);
     float waveTimer = 0;
     std::shared_ptr<const GameWorld> survivalCheckpoint;
     std::array<bool, PlanetRules::VillageCount> visitedVillages = {};

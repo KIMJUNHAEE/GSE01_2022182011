@@ -144,6 +144,8 @@ private:
     void HudPlayer();
     void HudSkills();
     void HudNotices();
+    void HudRadio();
+    int PortraitKind(const std::wstring& speaker) const;
     void Map(float x, float y, float w, float h, bool full);
     void MapScreen();
     void PauseMenu();

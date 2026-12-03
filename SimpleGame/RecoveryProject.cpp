@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "GameWorld.h"
+#include "StoryText.h"
 #include <algorithm>
 #include <cmath>
 
@@ -55,6 +56,7 @@ void GameWorld::SetRecoveryStage(RecoveryStage stage, const std::wstring& messag
     Notify(message);
     if (stage == RecoveryStage::Complete)
     {
+        Radio(Story::WaterRestoredRadio);
         GainExperience(80);
         RefreshVillageNews();
         const auto local = planet.villages[1].bulletin;

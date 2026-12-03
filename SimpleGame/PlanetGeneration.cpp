@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "GameWorld.h"
+#include "StoryText.h"
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -241,8 +242,6 @@ void GameWorld::GeneratePlanet()
 void GameWorld::GenerateVillagers()
 {
     const float slots[] = {-13, -8, -3, 3, 8, 13};
-    const wchar_t* names[] = {L"루나", L"유진", L"미라", L"노아", L"리안",
-                              L"테오", L"아린", L"레온", L"나린", L"이안"};
     for (int village = 0; village < PlanetRules::VillageCount; ++village)
     {
         int number = 0;
@@ -279,9 +278,8 @@ void GameWorld::GenerateVillagers()
                     ResidentProfile resident;
                     resident.actor = citizen;
                     resident.name = story ? L"세라"
-                                          : std::wstring(names[number % 10]) + L"-" +
-                                                std::to_wstring(village + 1) + L"-" +
-                                                std::to_wstring(number + 1);
+                                          : Story::ResidentNames[(village * 7 + number) %
+                                                                 std::size(Story::ResidentNames)];
                     resident.village = village;
                     resident.home = house;
                     resident.disposition = (NpcDisposition)(number % 3);

@@ -181,6 +181,63 @@ void Game::HUD()
     HudPlayer();
     HudSkills();
     HudNotices();
+    HudRadio();
+}
+
+// Portrait atlas: 0 리브, 1 카엘, 2 villagers; 3 draws a signal icon for systems and records.
+int Game::PortraitKind(const std::wstring& speaker) const
+{
+    const auto has = [&](const wchar_t* name)
+    {
+        return speaker.find(name) != std::wstring::npos;
+    };
+    if (has(L"카엘"))
+    {
+        return 1;
+    }
+    if (has(L"리브"))
+    {
+        return 0;
+    }
+    if (has(L"ORACLE") || has(L"기억") || has(L"문패"))
+    {
+        return 3;
+    }
+    return 2;
+}
+
+// 좌하단 위: 무전. Messages play one after another without pausing the game.
+void Game::HudRadio()
+{
+    if (world.radio.empty() || world.view != View::Explore)
+    {
+        return;
+    }
+    const auto& line = world.radio.front();
+    const float t = world.radioTime, duration = world.RadioDuration();
+    const float a = Clamp01(t / .25f) * Clamp01((duration - t) / .4f);
+    if (a <= 0)
+    {
+        return;
+    }
+    const float x = 32, w = 440, pad = 14, portrait = 46;
+    const float textX = x + pad + portrait + 14, textW = w - (textX - x) - pad;
+    auto lines = Wrap(canvas, line.text, textW, 14);
+    if (lines.size() > 3)
+    {
+        lines.resize(3);
+    }
+    const float h = (std::max)(portrait + pad * 2, 44 + lines.size() * 21.f);
+    const float y = 776 - h;
+    RoundRect(canvas, x, y, w, h, 12, Ink.Fade(.88f * a));
+    RoundRect(canvas, x, y + 12, 3, h - 24, 1.5f, Info.Fade(a));
+    RoundRect(canvas, x + pad, y + pad, portrait, portrait, 8, Raised.Fade(a));
+    Portrait(x + pad + 1, y + pad + 1, portrait - 2, portrait - 2, PortraitKind(line.speaker));
+    const float live = .5f + .5f * std::sin(world.time * 8);
+    canvas.Ellipse({textX + 4, y + pad + 8}, 3, 3, Info.Fade(a * live));
+    canvas.Text(textX + 14, y + pad, line.speaker, 12, Accent.Fade(a), true);
+    Right(canvas, x + w - pad, y + pad + 1, L"무전", 11, Dim.Fade(a));
+    Lines(canvas, textX, y + pad + 22, lines, 14, Text.Fade(a), 21);
 }
 
 // 체력 30% 미만: 화면 가장자리 붉은 경고
@@ -374,7 +431,7 @@ void Game::HudNotices()
 {
     const bool exploring = world.view == View::Explore;
     // ── 상호작용 안내 ────────────────────────────────────────────────────
-    if (world.nearby != InvalidActor && exploring)
+    if ((world.nearby != InvalidActor || world.captainNearby) && exploring)
     {
         const auto label = world.NearbyText();
         const float kw = KeyWidth(canvas, L"E", 14);
@@ -450,11 +507,7 @@ void Game::Dialogue()
         return;
     }
     const auto& line = world.dialogue.front();
-    const int kind = line.speaker.find(L"카엘") != std::wstring::npos ? 1
-                     : (line.speaker.find(L"세라") != std::wstring::npos ||
-                        line.speaker.find(L"주민") != std::wstring::npos)
-                         ? 2
-                         : (line.speaker.find(L"리브") != std::wstring::npos ? 0 : 3);
+    const int kind = PortraitKind(line.speaker);
     RoundRect(canvas, 102, 652, 128, 196, 12, Raised);
     Portrait(106, 656, 120, 188, kind);
     const float nameW = canvas.Measure(line.speaker, 16, true) + 28;
@@ -737,12 +790,29 @@ void Game::Ending()
         cx += Tag(canvas, cx, y + 168, chip, Health, 13) + 10;
     }
 
-    RoundRect(canvas, x + 60, y + 236, w - 120, 120, 14, Raised.Fade(.7f));
-    Center(canvas, 720, y + 262, L"“살아서 돌아왔구나, 리브. 이제 같이 떠나자.”", 21, Text);
-    Center(canvas, 720, y + 306, L"카엘 · 노마드의 선장", 13, Accent);
-    Center(canvas, 720, y + 396, L"리브의 문양이 먼 유적 행성의 신호에 반응합니다.", 16, Sub);
+    RoundRect(canvas, x + 60, y + 206, w - 120, 96, 14, Raised.Fade(.7f));
+    Center(canvas, 720, y + 226, L"“살아서 돌아왔구나, 리브. 이제 같이 떠나자.”", 20, Text);
+    Center(canvas, 720, y + 264, L"카엘 · 노마드의 선장", 13, Accent);
 
-    const float bw = 320, by = y + 460;
+    // Farewells from the three villages (스토리_대사.md 4.15).
+    const std::pair<const wchar_t*, const wchar_t*> farewells[] = {
+        {L"세라", L"길이 열렸으니, 이번엔 우리가 서로를 찾아갈게요."},
+        {L"미라", L"다음에 오면 정원에서 딴 걸 먹여 줄게요."},
+        {L"레온", L"…누나 대신 전한다. 고맙다."},
+    };
+    for (int i = 0; i < 3; ++i)
+    {
+        const float rowY = y + 322 + i * 28.f;
+        const float nameW = canvas.Measure(farewells[i].first, 13, true);
+        const float lineW = canvas.Measure(farewells[i].second, 14);
+        const float left = 720 - (nameW + 12 + lineW) * .5f;
+        canvas.Text(left, rowY + 1, farewells[i].first, 13, Info, true);
+        canvas.Text(left + nameW + 12, rowY, farewells[i].second, 14, Sub);
+    }
+    Center(canvas, 720, y + 420, L"리브의 문양이 먼 유적 행성의 신호에 반응합니다.", 15, Text);
+    Center(canvas, 720, y + 446, L"서명 'L'의 주인은 아직 모릅니다.", 13, Dim);
+
+    const float bw = 320, by = y + 490;
     RoundRect(canvas, 720 - bw * .5f, by, bw, 58, 14, Accent);
     Center(canvas, 720, TextTop(by + 29, 19), L"ENTER  유적 행성에 착륙", 19, Ink, true);
     Center(canvas, 720, by + 82, L"성장 · 특성 · 고철 · 보급은 다음 행성으로 이어집니다.", 13, Dim);

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "GameWorld.h"
+#include "StoryText.h"
 #include <algorithm>
 #include <cmath>
 
@@ -60,6 +61,7 @@ void GameWorld::SetGardenStage(GardenStage stage, const std::wstring& message)
     Notify(message);
     if (stage == GardenStage::Complete)
     {
+        Radio(Story::GardenRestoredRadio);
         GainExperience(100);
         RefreshVillageNews();
         const auto news = planet.villages[2].bulletin;
@@ -180,13 +182,23 @@ bool GameWorld::InteractGarden(ActorId actor)
             return true;
         }
     }
+    const bool complete = garden.stage == GardenStage::Complete;
     if (actor == garden.bed)
     {
         Notify(GardenHint());
     }
+    else if (actor == garden.courier)
+    {
+        Say(complete                                       ? Story::IanAfter
+            : garden.stage == GardenStage::PlayerCarrying  ? Story::IanPlayerCarrying
+            : garden.stage == GardenStage::WaitingForParts ? Story::IanWaiting
+                                                           : Story::IanFetching);
+    }
     else
     {
-        Say({{planet.residents.at(actor).name, GardenHint()}});
+        Say(complete                                  ? Story::MiraAfter
+            : garden.stage == GardenStage::Installing ? Story::MiraInstalling
+                                                      : Story::MiraWaiting);
     }
     return true;
 }

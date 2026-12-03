@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "GameWorld.h"
+#include "StoryText.h"
 #include <algorithm>
 #include <cmath>
 
@@ -129,8 +130,16 @@ void GameWorld::BeginSurvival()
     firing = false;
     scene.Clear<Enemy>();
     scene.Clear<Projectile>();
-    Notify(L"카엘 · 문양이 추적 신호를 내보내! 충전까지 3분, 살아서 돌아와. 3초 후 추격 시작");
-    toastTime = 8;
+    survivalCallout = 0;
+    // 카엘 returns to the Nomad to charge the jump drive; she no longer follows Liv.
+    const Vec2 berth = ShipPosition() + Vec2{2.4f, .4f};
+    if (Walkable(berth, .15f))
+    {
+        SetCaptainPosition(berth);
+    }
+    trail.clear();
+    Radio(Story::SignalRadio);
+    Notify(L"추적 신호 감지 · 3초 후 추격 시작. 충전 완료까지 살아남으세요.");
     monitoring.Record(time, "survival_warning", L"세 마을 복구 완료 · 도약 충전 시작", -1);
 }
 
@@ -198,13 +207,20 @@ void GameWorld::UpdateChapter(float dt)
         return;
     }
     survivalRemaining = (std::max)(0.f, survivalRemaining - dt);
+    // 카엘 reports the charge at fixed points of the countdown.
+    while (survivalCallout < (int)std::size(Story::SurvivalCallouts) &&
+           survivalRemaining <= Story::SurvivalCallouts[survivalCallout].remaining)
+    {
+        Radio({Story::SurvivalCallouts[survivalCallout].line});
+        ++survivalCallout;
+    }
     if (survivalRemaining == 0)
     {
         phase = ChapterPhase::DepartureReady;
         scene.Clear<Enemy>();
         scene.Clear<Projectile>();
-        Notify(L"카엘 · 충전 완료! 추적 신호가 끊겼어. 노마드로 돌아와 E로 탑승해.");
-        toastTime = 10;
+        Radio(Story::ChargeCompleteRadio);
+        Notify(L"충전 완료 · 노마드로 돌아가 E로 탑승하세요.");
         monitoring.Record(time, "survival_completed", L"180초 생존 성공 · 출항 가능", -1);
         return;
     }

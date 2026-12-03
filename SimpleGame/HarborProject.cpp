@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "GameWorld.h"
+#include "StoryText.h"
 #include <algorithm>
 #include <cmath>
 
@@ -69,6 +70,7 @@ void GameWorld::UpdateHarbor(float dt)
         monitoring.Record(time, "harbor_restored", harbor.history.back(), Projects::HarborVillage,
                           harbor.terminal);
         Notify(harbor.history.back());
+        Radio(Story::HarborRestoredRadio);
         GainExperience(100);
         stats.scrap += 12;
         RefreshVillageNews();

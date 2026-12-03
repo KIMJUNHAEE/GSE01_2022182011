@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "GameWorld.h"
 #include "StoryText.h"
+#include <string>
 #include <algorithm>
 #include <cmath>
 
@@ -116,6 +117,7 @@ void GameWorld::Start()
         Notify(planetIndex == 0
                    ? L"세 마을을 복구하자. TAB 의뢰 전환 · Space 회피 · H 비상 보급"
                    : L"유적 행성 도착 · 문양에 반응하는 유적 신호를 찾아 E로 조사하세요.");
+        Radio(planetIndex == 0 ? Story::ArrivalRadio : Story::RuinsArrivalRadio);
         trail.clear();
         trail.push_back(CaptainPosition());
         trail.push_back(PlayerPosition());
@@ -146,6 +148,15 @@ void GameWorld::Update(float dt)
     }
     TrackVillageVisit();
     UpdateChapter(dt);
+    if (!radio.empty())
+    {
+        radioTime += dt;
+        if (radioTime >= RadioDuration())
+        {
+            radio.pop_front();
+            radioTime = 0;
+        }
+    }
     scanCooldown = (std::max)(0.f, scanCooldown - dt);
     if (scanWave >= 0)
     {
@@ -171,7 +182,7 @@ void GameWorld::UpdateCompanion(float dt)
 {
     captainWalking = false;
     const auto* captain = scene.Find(captainId);
-    if (dt <= 0 || !PlayerActive() || !captain || !captain->IsActive())
+    if (dt <= 0 || !PlayerActive() || !captain || !captain->IsActive() || CaptainAtShip())
     {
         captainFollowSpeed = 0;
         captainFollowing = false;
@@ -261,6 +272,7 @@ void GameWorld::UpdateCompanion(float dt)
 void GameWorld::UpdateNearby()
 {
     nearby = InvalidActor;
+    captainNearby = false;
     if (!PlayerActive())
     {
         return;
@@ -329,6 +341,13 @@ void GameWorld::UpdateNearby()
     {
         nearby = ship;
     }
+    // 카엘 follows Liv everywhere, so offer the conversation only while Liv stands still.
+    if (nearby == InvalidActor && !walking)
+    {
+        const auto* captain = scene.Find(captainId);
+        captainNearby = captain && captain->IsActive() &&
+                        Distance(PlayerPosition(), captain->Position()) < 1.5f;
+    }
 }
 
 void GameWorld::Say(const std::vector<DialogueLine>& lines)
@@ -337,6 +356,85 @@ void GameWorld::Say(const std::vector<DialogueLine>& lines)
     view = View::Dialogue;
     firing = false;
     walking = captainWalking = false;
+}
+
+void GameWorld::Radio(const std::vector<DialogueLine>& lines)
+{
+    for (const auto& line : lines)
+    {
+        radio.push_back(line);
+    }
+    // Keep the queue short: stale chatter is worse than a skipped line.
+    while (radio.size() > 8)
+    {
+        radio.pop_front();
+        radioTime = 0;
+    }
+}
+
+float GameWorld::RadioDuration() const
+{
+    return radio.empty() ? 0.f : 2.4f + .075f * radio.front().text.size();
+}
+
+bool GameWorld::CaptainAtShip() const
+{
+    return planetIndex == 0 &&
+           (phase == ChapterPhase::Warning || phase == ChapterPhase::Survival ||
+            phase == ChapterPhase::DepartureReady || phase == ChapterPhase::Departing);
+}
+
+void GameWorld::TalkToKael()
+{
+    std::wstring line;
+    if (planetIndex != 0)
+    {
+        line = Story::KaelRuins;
+    }
+    else if (CaptainAtShip())
+    {
+        line = Story::KaelBusy;
+    }
+    else if (!metResident)
+    {
+        line = Story::KaelBeforeSera;
+    }
+    else if (RestoredCount() == Projects::Count - 1)
+    {
+        line = Story::KaelLastOne;
+    }
+    else
+    {
+        // Rotate through her lines; skip the workshop tip once the workshop is open.
+        const int count = planet.harbor.complete ? 3 : 4;
+        line = Story::KaelRestoring[kaelTalk++ % count];
+    }
+    Say({{L"카엘", line}});
+}
+
+void GameWorld::TalkToResident(const Prop& p)
+{
+    const auto& profile = planet.residents.at(p.Id());
+    const int village = (std::max)(0, (std::min)(PlanetRules::VillageCount - 1, profile.village));
+    const bool recovered =
+        village == Projects::WaterVillage    ? planet.recovery.stage == RecoveryStage::Complete
+        : village == Projects::GardenVillage ? planet.garden.stage == GardenStage::Complete
+        : village == Projects::HarborVillage ? planet.harbor.complete
+                                             : ChapterCleared();
+    const int disposition = (std::max)(0, (std::min)(2, (int)profile.disposition));
+    std::wstring news = Story::NewsNone;
+    for (const auto& heard : profile.knowledge)
+    {
+        if (heard.revision && heard.village != profile.village &&
+            time - heard.observedAt <= PlanetRules::NewsLifetime)
+        {
+            news = monitoring.villages[heard.village].name +
+                   (heard.rumor ? Story::NewsRumor : Story::NewsGood);
+            break;
+        }
+    }
+    Say({{profile.name, Story::ResidentLines[village][recovered ? 1 : 0][disposition]},
+         {profile.name, news}});
 }
 
 void GameWorld::Notify(const std::wstring& text)
@@ -371,6 +469,10 @@ void GameWorld::TrackVillageVisit()
         const int village = VillageAt(PlayerPosition());
         if (village >= 0)
         {
+            if (!visitedVillages[village] && planetIndex == 0)
+            {
+                Radio(Story::VillageArrival[village]);
+            }
             visitedVillages[village] = true;
         }
     }
@@ -475,6 +577,11 @@ void GameWorld::Interact()
     UpdateNearby();
     if (nearby == InvalidActor)
     {
+        if (captainNearby)
+        {
+            TalkToKael();
+            return;
+        }
         Notify(L"가까운 주민이나 장치 앞에서 E를 눌러 상호작용하세요.");
         return;
     }
@@ -489,7 +596,18 @@ void GameWorld::Interact()
         Say(p.kind == PropKind::Core ? Story::RuinsCore : Story::RuinsShip);
         return;
     }
-    if (p.Id() == planet.harbor.terminal || p.Id() == planet.harbor.carrier)
+    if (p.Id() == planet.harbor.carrier)
+    {
+        if (!restored[Projects::Harbor])
+        {
+            planet.selectedProject = Projects::Harbor;
+        }
+        Say(planet.harbor.complete    ? Story::LeonAfter
+            : planet.harbor.collected ? Story::LeonCarrying
+                                      : Story::LeonBlocked);
+        return;
+    }
+    if (p.Id() == planet.harbor.terminal)
     {
         if (!restored[Projects::Harbor])
         {
@@ -528,10 +646,21 @@ void GameWorld::Interact()
         }
         return;
     }
-    if (p.Id() == recovery.courier || p.Id() == recovery.engineer)
+    if (p.Id() == recovery.courier)
     {
-        const auto& resident = planet.residents.at(p.Id());
-        Say({{resident.name, RecoveryHint()}, {resident.name, RecoveryText()}});
+        Say(recovery.stage == RecoveryStage::WaitingForRoad ? Story::LunaBlocked
+            : recovery.stage == RecoveryStage::Delivering ||
+                    recovery.stage == RecoveryStage::HandingOver
+                ? Story::LunaDelivering
+                : Story::LunaAfter);
+        return;
+    }
+    if (p.Id() == recovery.engineer)
+    {
+        Say(recovery.stage == RecoveryStage::Complete          ? Story::TeoAfter
+            : recovery.stage == RecoveryStage::Repairing       ? Story::TeoRepairing
+            : recovery.stage >= RecoveryStage::CallingEngineer ? Story::TeoCalled
+                                                               : Story::TeoIdle);
         return;
     }
     auto house = planet.homes.find(p.Id());
@@ -539,13 +668,12 @@ void GameWorld::Interact()
     {
         const auto& home = house->second;
         auto owner = planet.residents.find(home.occupant);
-        Say({{L"주거 등록부",
-              monitoring.villages[home.village].name + L" / " +
-                  (owner == planet.residents.end() ? L"빈집 · 이주민 입주 가능"
-                                                   : owner->second.name + L"의 집")},
-             {L"안내", home.reservedBy ? L"새 입주자가 이곳으로 이동하고 있습니다."
-                                       : L"집 앞에서 거주 정보를 확인할 수 있습니다. 실내 입장은 "
-                                         L"아직 지원하지 않습니다."}});
+        const bool empty = owner == planet.residents.end();
+        Say({{L"문패", (empty ? std::wstring(L"빈집") : owner->second.name + L"의 집") + L" · " +
+                           monitoring.villages[home.village].name},
+             {L"리브", home.reservedBy ? L"문 앞에 짐 상자가 쌓여 있다. 누군가 이사 오는 중이다."
+                       : empty         ? L"먼지가 쌓인 빈집이다. 새 주인을 기다리는 것 같다."
+                                       : L"문이 잠겨 있다. 안에서 생활하는 소리가 들린다."}});
     }
     else if (p.kind == PropKind::Citizen)
     {
@@ -554,50 +682,26 @@ void GameWorld::Interact()
         auto resident = planet.residents.find(p.Id());
         if (resident != planet.residents.end() && !resident->second.storyResident)
         {
-            const auto& profile = resident->second;
-            std::wstring news = L"다른 마을 소식은 배달부의 편지나 다녀온 사람에게서 들어요.";
-            for (const auto& heard : profile.knowledge)
-            {
-                if (heard.revision && heard.village != profile.village &&
-                    time - heard.observedAt <= PlanetRules::NewsLifetime)
-                {
-                    news = monitoring.villages[heard.village].name +
-                           (heard.rumor
-                                ? L"에서 치안이 불안하다는 소문이 왔어요. 확인된 일인지는 몰라요."
-                                : L"의 소식을 전달받았어요. 살 곳을 고를 때 참고하려고요.");
-                    break;
-                }
-            }
-            Say({{profile.name,
-                  L"제 집은 " + monitoring.villages[profile.village].name + L"에 있어요."},
-                 {profile.name, news}});
+            TalkToResident(p);
             return;
         }
-        if (p.variant != 0)
+        // 세라: first meeting always comes first, then the latest news of her village and brother.
+        if (ChapterCleared())
         {
-            if (ChapterCleared())
-            {
-                Say(Story::ArchivistAfter);
-            }
-            else
-            {
-                Say(Story::MechanicBefore);
-            }
-            return;
+            Say(Story::SeraAfterChapter);
         }
-        if (recovery.stage == RecoveryStage::Complete && !ChapterCleared())
-        {
-            metResident = true;
-            Say(Story::SeraAfterWater);
-        }
-        else if (!metResident && !ChapterCleared())
+        else if (!metResident)
         {
             metResident = true;
             Say(Story::SeraFirstMeeting);
         }
-        else if (ChapterCleared())
+        else if (planet.harbor.complete)
         {
-            Say(Story::SeraAfterChapter);
+            Say(Story::SeraHarborNews);
+        }
+        else if (recovery.stage == RecoveryStage::Complete)
+        {
+            Say(Story::SeraAfterWater);
         }
         else
         {
@@ -644,6 +748,7 @@ void GameWorld::Interact()
                    (RestoredCount() == Projects::Count - 1
                         ? L"  ·  마지막 가동 전에 정비소에서 보급을 준비하세요."
                         : L""));
+            Radio(Story::RelayRadio[RestoredCount() - 1]);
         }
     }
     else if (p.kind == PropKind::Memory)
@@ -651,7 +756,8 @@ void GameWorld::Interact()
         found[p.variant] = true;
         monitoring.Record(time, "memory_found", L"기억의 흔적을 발견했습니다.",
                           MonitoringVillageAt(*this, p.Position()), p.Id());
-        Say({{L"기억의 잔향", Story::Memories[p.variant].full}, Story::MemoryReply});
+        const auto& memory = Story::Memories[p.variant];
+        Say({{L"기억의 잔향", memory.full}, {L"리브", memory.reaction}, {L"카엘", memory.reply}});
     }
     else if (p.kind == PropKind::Core)
     {
@@ -772,7 +878,7 @@ std::wstring GameWorld::NearbyText() const
 {
     if (nearby == InvalidActor)
     {
-        return L"";
+        return captainNearby ? L"카엘과 대화" : L"";
     }
     const Prop* target = scene.Find<Prop>(nearby);
     if (!target || !target->IsActive())
@@ -783,6 +889,10 @@ std::wstring GameWorld::NearbyText() const
     if (planetIndex != 0)
     {
         return L"유적 신호 조사";
+    }
+    if (p.Id() == planet.harbor.carrier)
+    {
+        return L"레온과 대화";
     }
     if (p.Id() == planet.harbor.terminal)
     {
