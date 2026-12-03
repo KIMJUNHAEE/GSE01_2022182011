@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <limits>
 #include <cstring>
+#include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -54,12 +56,15 @@ ModelRenderer::ModelRenderer()
     viewSizeUniform = glGetUniformLocation(program, "u_CanvasSize");
     viewOriginUniform = glGetUniformLocation(program, "u_CanvasOrigin");
     hazeUniform = glGetUniformLocation(program, "u_Haze");
+    instancedUniform = glGetUniformLocation(program, "u_Instanced");
+    depthBaseUniform = glGetUniformLocation(program, "u_DepthBase");
     glUniformBlockBinding(program, glGetUniformBlockIndex(program, "SkinBlock"), 2);
     baseUvUniform = glGetUniformLocation(program, "u_BaseUv");
     emissiveUvUniform = glGetUniformLocation(program, "u_EmissiveUv");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program, "u_BaseTexture"), 0);
     glUniform1i(glGetUniformLocation(program, "u_EmissiveTexture"), 1);
+    glGenBuffers(1, &instanceBuffer);
     glGenBuffers(1, &bones);
     if (!bones)
     {
@@ -75,12 +80,14 @@ ModelRenderer::ModelRenderer()
 ModelRenderer::~ModelRenderer()
 {
     ClearCache();
+    glDeleteBuffers(1, &instanceBuffer);
     glDeleteBuffers(1, &bones);
     glDeleteProgram(program);
 }
 
 void ModelRenderer::ClearCache()
 {
+    staticQueue.clear();
     for (auto& entry : cache)
     {
         const auto& textures = entry.second.textures;
@@ -384,9 +391,19 @@ void ModelRenderer::Draw(const ModelActor& actor, Vec2 foot, float zoom, Canvas&
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LESS);
-    // Preserve the 2.5D scene graph's painter order; depth is local to this assembled actor.
-    glClear(GL_DEPTH_BUFFER_BIT);
+    if (globalDepth)
+    {
+        // World pass: depth is shared with every other model and was cleared once.
+        glDepthFunc(GL_LEQUAL);
+    }
+    else
+    {
+        // Preserve the 2.5D scene graph's painter order; depth is local to this actor.
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
     glUseProgram(program);
+    glUniform1i(instancedUniform, 0);
+    glUniform1f(depthBaseUniform, globalDepth ? actor.Position().x + actor.Position().y : 0.f);
     glBindBufferBase(GL_UNIFORM_BUFFER, 2, bones);
     const ModelMatrix root =
         ModelTRS({}, {0, std::sin(actor.yaw * .5f), 0, std::cos(actor.yaw * .5f)},
@@ -486,10 +503,158 @@ void ModelRenderer::Draw(const ModelActor& actor, Vec2 foot, float zoom, Canvas&
                     const auto& mesh = gpu.meshes[node.mesh][p];
                     glBindVertexArray(mesh.vao);
                     glDrawElements(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr);
-                    RenderStats::DrawCall("Model/" + material.name, 1,
+                    // A fixed category: building "Model/<material>" strings per draw call
+                    // cost an allocation and a map lookup for every model part every frame.
+                    static const std::string category = "Model/Actor";
+                    RenderStats::DrawCall(category, 1, RenderStats::FlushReason::Other);
+                }
+            }
+        }
+    }
+}
+
+void ModelRenderer::BeginWorld()
+{
+    globalDepth = true;
+    staticQueue.clear();
+    glDepthMask(GL_TRUE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+}
+
+void ModelRenderer::EndWorld()
+{
+    globalDepth = false;
+    staticQueue.clear();
+}
+
+bool ModelRenderer::QueueStatic(const ModelActor& actor, Vec2 foot, float zoom)
+{
+    (void)zoom;
+    if (!globalDepth || actor.parts.size() != 1 || actor.opacity < .999f ||
+        !actor.materialOverrides.empty())
+    {
+        return false;
+    }
+    const auto& part = actor.parts.front();
+    const auto& asset = part.asset;
+    if (!asset || !part.pose || !asset->clips.empty() ||
+        std::any_of(asset->nodes.begin(), asset->nodes.end(),
+                    [](const ModelNode& node)
+                    {
+                        return node.skin >= 0;
+                    }))
+    {
+        return false;
+    }
+    auto& group = staticQueue[asset.get()];
+    if (!group.asset)
+    {
+        group.asset = asset;
+        group.pose = part.pose;
+    }
+    const Vec2 ground = actor.Position();
+    group.instances.push_back({foot.x, foot.y, ground.x + ground.y, actor.scale,
+                               std::cos(actor.yaw), std::sin(actor.yaw)});
+    return true;
+}
+
+void ModelRenderer::SetMaterial(const ModelMaterial& material, ModelVec4 color, const GpuAsset& gpu)
+{
+    glUniform4f(colorUniform, color.x, color.y, color.z, color.w);
+    glUniform3f(emissiveUniform, material.emissive.x, material.emissive.y, material.emissive.z);
+    glUniform1f(cutoffUniform, material.alphaCutoff);
+    glUniform1i(unlitUniform, material.unlit ? 1 : 0);
+    glUniform1i(baseUvUniform, material.baseTexture >= 0 ? material.baseUv : -1);
+    glUniform1i(emissiveUvUniform, material.emissiveTexture >= 0 ? material.emissiveUv : -1);
+    if (material.baseTexture >= 0)
+    {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, gpu.textures[material.baseTexture]);
+    }
+    if (material.emissiveTexture >= 0)
+    {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, gpu.textures[material.emissiveTexture]);
+    }
+}
+
+void ModelRenderer::FlushStatic(Canvas& canvas, float zoom)
+{
+    if (staticQueue.empty())
+    {
+        return;
+    }
+    canvas.Flush(RenderStats::FlushReason::Other);
+    const ModelDrawState previousState;
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDepthFunc(GL_LEQUAL);
+    glUseProgram(program);
+    glUniform1i(instancedUniform, 1);
+    glUniform1i(skinUniform, 0);
+    glUniform1f(zoomUniform, zoom);
+    glUniform2f(viewSizeUniform, view.width, view.height);
+    glUniform2f(viewOriginUniform, view.origin.x, view.origin.y);
+    glUniform4f(hazeUniform, haze.color.r, haze.color.g, haze.color.b, haze.strength);
+    static const std::string category = "Model/StaticInstanced";
+    // Opaque materials of every group first, then blended ones without depth writes.
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        glDepthMask(pass == 0 ? GL_TRUE : GL_FALSE);
+        for (const auto& entry : staticQueue)
+        {
+            const auto& group = entry.second;
+            const auto& asset = *group.asset;
+            const auto& gpu = Upload(group.asset);
+            bool uploaded = false;
+            for (size_t nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex)
+            {
+                const auto& node = asset.nodes[nodeIndex];
+                if (node.mesh < 0 || !node.inScene)
+                {
+                    continue;
+                }
+                const auto& primitives = asset.meshes[node.mesh].primitives;
+                for (size_t p = 0; p < primitives.size(); ++p)
+                {
+                    const auto& material = asset.materials[primitives[p].material];
+                    if (material.blend != (pass == 1))
+                    {
+                        continue;
+                    }
+                    if (!uploaded)
+                    {
+                        // Orphan, then fill: a previous group may still be reading the buffer.
+                        glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
+                        const auto bytes = group.instances.size() * sizeof(InstanceData);
+                        glBufferData(GL_ARRAY_BUFFER, bytes, nullptr, GL_STREAM_DRAW);
+                        glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, group.instances.data());
+                        uploaded = true;
+                    }
+                    glUniformMatrix4fv(nodeUniform, 1, GL_FALSE,
+                                       group.pose->WorldMatrices()[nodeIndex].values.data());
+                    SetMaterial(material, material.baseColor, gpu);
+                    const auto& mesh = gpu.meshes[node.mesh][p];
+                    glBindVertexArray(mesh.vao);
+                    glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
+                    glEnableVertexAttribArray(9);
+                    glVertexAttribPointer(9, 4, GL_FLOAT, GL_FALSE, sizeof(InstanceData), nullptr);
+                    glVertexAttribDivisor(9, 1);
+                    glEnableVertexAttribArray(10);
+                    glVertexAttribPointer(10, 2, GL_FLOAT, GL_FALSE, sizeof(InstanceData),
+                                          reinterpret_cast<const void*>(4 * sizeof(float)));
+                    glVertexAttribDivisor(10, 1);
+                    glDrawElementsInstanced(GL_TRIANGLES, mesh.count, GL_UNSIGNED_INT, nullptr,
+                                            (GLsizei)group.instances.size());
+                    // Leave the shared mesh VAO as Draw expects it: no per-instance arrays.
+                    glDisableVertexAttribArray(9);
+                    glDisableVertexAttribArray(10);
+                    RenderStats::DrawCall(category, (int)group.instances.size(),
                                           RenderStats::FlushReason::Other);
                 }
             }
         }
     }
+    glUniform1i(instancedUniform, 0);
+    staticQueue.clear();
 }

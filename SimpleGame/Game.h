@@ -50,6 +50,7 @@ private:
     std::unique_ptr<ModelRenderer> modelRenderer;
     std::map<ActorId, ActorId> modelAttachments;
     std::set<ActorId> failedModels;
+    std::set<ActorId> staticDrawn; // model actors already drawn by this frame's instanced batch
     std::string modelSession;
     uint64_t modelBindingRevision = uint64_t(-1);
     bool modelsEnabled = false, modelsFailed = false;
@@ -111,6 +112,9 @@ private:
     void ToggleModels();
     void ReloadModels();
     void UpdateModelBindings();
+    void BeginLayer(RenderLayer layer) override;
+    void DrawStaticModels();
+    float ModelOpacity(const ModelActor& actor, const Prop* prop);
     bool HasModel(ActorId parent) const;
     void UpdateCharacterModels(bool resetMotion = false);
     void FaceRecoveryPartners();

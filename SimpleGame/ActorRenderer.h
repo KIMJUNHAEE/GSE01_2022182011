@@ -10,6 +10,7 @@ class Enemy;
 class Projectile;
 class Loot;
 class CombatText;
+enum class RenderLayer;
 
 // SceneGraph does not depend on OpenGL, Canvas, Game, or a specific level.
 class ActorRenderer
@@ -25,6 +26,11 @@ public:
     virtual bool InView(const Actor&) const
     {
         return true;
+    }
+
+    // Called once before the first actor of each render layer is drawn.
+    virtual void BeginLayer(RenderLayer)
+    {
     }
 
     virtual void Draw(const Prop& actor) = 0;

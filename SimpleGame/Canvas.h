@@ -60,6 +60,8 @@ public:
     void Flush(RenderStats::FlushReason reason = RenderStats::FlushReason::EndOfFrame);
     void SetView(const CanvasView& view);
     void SetHaze(const Haze& value);
+    // 2D shapes at a fixed depth, tested (not written) against the models' world depth.
+    void SetDepthTest(bool enabled, float ndcDepth);
     void Fill(Color color);
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
@@ -144,7 +146,9 @@ private:
     GLint sizeUniform = -1, originUniform = -1;
     CanvasView view;
     Haze haze;
-    GLint hazeUniform = -1;
+    GLint hazeUniform = -1, depthUniform = -1;
+    bool depthTest = false;
+    float depthValue = 0;
     float fontScale = 1;
     uint64_t textUse = 0;
     const CachedMesh& GetMesh();

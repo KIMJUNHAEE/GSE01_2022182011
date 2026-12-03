@@ -537,7 +537,16 @@ void Game::DrawCitizenIndicators(const Prop& prop)
 void Game::WorldScene()
 {
     playerOccluded = false;
+    staticDrawn.clear();
+    if (modelsEnabled && modelRenderer)
+    {
+        modelRenderer->BeginWorld();
+    }
     world.scene.Draw(*this);
+    if (modelRenderer)
+    {
+        modelRenderer->EndWorld();
+    }
     const auto& recovery = world.planet.recovery;
     const auto* pump = world.scene.Find<Prop>(recovery.pump);
     if (pump && pump->IsVisible() && InView(*pump))

@@ -44,6 +44,7 @@ Canvas::Canvas()
         sizeUniform = glGetUniformLocation(program, "u_CanvasSize");
         originUniform = glGetUniformLocation(program, "u_CanvasOrigin");
         hazeUniform = glGetUniformLocation(program, "u_Haze");
+        depthUniform = glGetUniformLocation(program, "u_Depth");
         glGenBuffers(1, &instanceBuffer);
         unsigned char pixel[] = {255, 255, 255, 255};
         glGenTextures(1, &white);
@@ -169,6 +170,13 @@ void Canvas::SetView(const CanvasView& value)
     fontScale = std::clamp(view.pixelScale, .5f, 4.f);
 }
 
+void Canvas::SetDepthTest(bool enabled, float ndcDepth)
+{
+    Flush();
+    depthTest = enabled;
+    depthValue = ndcDepth;
+}
+
 void Canvas::SetHaze(const Haze& value)
 {
     Flush();
@@ -203,6 +211,13 @@ void Canvas::Flush(RenderStats::FlushReason reason)
     glUniform2f(sizeUniform, view.width, view.height);
     glUniform2f(originUniform, view.origin.x, view.origin.y);
     glUniform4f(hazeUniform, haze.color.r, haze.color.g, haze.color.b, haze.strength);
+    glUniform1f(depthUniform, depthTest ? depthValue : 0.f);
+    if (depthTest)
+    {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
+        glDepthMask(GL_FALSE);
+    }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, currentTexture);
     glBindVertexArray(mesh.vao);
@@ -219,6 +234,11 @@ void Canvas::Flush(RenderStats::FlushReason reason)
                            (currentTexture == white ? "white" : std::to_string(currentTexture));
     RenderStats::DrawCall(category, (int)instances.size(), reason);
 
+    if (depthTest)
+    {
+        glDepthMask(GL_TRUE);
+        glDisable(GL_DEPTH_TEST);
+    }
     glBindVertexArray(0);
     instances.clear();
 }

@@ -373,9 +373,81 @@ void Game::UpdateModelBindings()
     modelBindingRevision = world.scene.StructureRevision();
 }
 
+// Buildings and trees in front of Liv turn half transparent (and she gets an outline).
+float Game::ModelOpacity(const ModelActor& actor, const Prop* prop)
+{
+    float opacity = 1;
+    const bool tree = prop && prop->kind == PropKind::Tree && prop->modelBinding.empty();
+    if (prop && (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
+        GameWorld::Project(prop->Position()).y > GameWorld::Project(world.PlayerPosition()).y)
+    {
+        const auto& asset = *actor.parts.front().asset;
+        const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
+        const Vec2 foot = P(actor.Position()), player = P(world.PlayerPosition(), 35);
+        const float halfWidth =
+            tree ? (asset.maximum.x - asset.minimum.x + asset.maximum.z - asset.minimum.z) *
+                       actor.scale * 21
+                 : (prop->Width() + prop->Depth()) * 23;
+        if (std::abs(player.x - foot.x) < halfWidth * zoom &&
+            player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
+        {
+            // Half transparent: the building stays readable, the outline shows Liv.
+            opacity = .5f;
+            playerOccluded = true;
+        }
+    }
+    return opacity;
+}
+
+void Game::BeginLayer(RenderLayer layer)
+{
+    if (layer == RenderLayer::World)
+    {
+        DrawStaticModels();
+    }
+}
+
+// Static props (homes, landmarks, trees, rocks) are drawn here, after the ground and before
+// characters, one instanced call per mesh instead of one draw per actor. Characters drawn
+// afterwards are hidden behind them by the shared world depth.
+void Game::DrawStaticModels()
+{
+    staticDrawn.clear();
+    if (!modelsEnabled || !modelRenderer || !modelRenderer->GlobalDepth())
+    {
+        return;
+    }
+    try
+    {
+        for (const auto& actor : world.scene.Actors<ModelActor>())
+        {
+            if (!actor.IsVisible() || !InView(actor) || failedModels.count(actor.ParentId()))
+            {
+                continue;
+            }
+            const auto* prop = world.scene.Find<Prop>(actor.ParentId());
+            if (!prop || prop->kind == PropKind::Citizen || ModelOpacity(actor, prop) < 1)
+            {
+                continue;
+            }
+            if (modelRenderer->QueueStatic(actor, P(actor.Position()), zoom))
+            {
+                staticDrawn.insert(actor.Id());
+            }
+        }
+        modelRenderer->FlushStatic(canvas, zoom);
+    }
+    catch (const std::exception& error)
+    {
+        // Fall back to drawing every model individually this frame.
+        staticDrawn.clear();
+        ModelFailure(world, std::string("instanced draw: ") + error.what(), false);
+    }
+}
+
 void Game::Draw(const ModelActor& actor)
 {
-    if (!modelsEnabled || !modelRenderer)
+    if (!modelsEnabled || !modelRenderer || staticDrawn.count(actor.Id()))
     {
         return;
     }
@@ -384,29 +456,20 @@ void Game::Draw(const ModelActor& actor)
         const auto* prop = world.scene.Find<Prop>(actor.ParentId());
         const auto* enemy = world.scene.Find<Enemy>(actor.ParentId());
         const auto* character = world.scene.Find<Character>(actor.ParentId());
-        float opacity = 1;
-        const bool tree = prop && prop->kind == PropKind::Tree && prop->modelBinding.empty();
-        if (prop && (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
-            GameWorld::Project(prop->Position()).y > GameWorld::Project(world.PlayerPosition()).y)
-        {
-            const auto& asset = *actor.parts.front().asset;
-            const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
-            const Vec2 foot = P(actor.Position()), player = P(world.PlayerPosition(), 35);
-            const float halfWidth =
-                tree ? (asset.maximum.x - asset.minimum.x + asset.maximum.z - asset.minimum.z) *
-                           actor.scale * 21
-                     : (prop->Width() + prop->Depth()) * 23;
-            if (std::abs(player.x - foot.x) < halfWidth * zoom &&
-                player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
-            {
-                // Half transparent: the building stays readable, the outline shows Liv.
-                opacity = .5f;
-                playerOccluded = true;
-            }
-        }
+        const float opacity = ModelOpacity(actor, prop);
         if (character || enemy || (prop && prop->kind == PropKind::Citizen))
         {
+            // With shared world depth the shadow hides behind buildings in front of it.
+            const bool depth = modelRenderer->GlobalDepth();
+            if (depth)
+            {
+                canvas.SetDepthTest(true, ModelRenderer::GroundDepth(actor.Position()));
+            }
             SoftShadow(P(actor.Position()), 18 * zoom, 6 * zoom);
+            if (depth)
+            {
+                canvas.SetDepthTest(false, 0);
+            }
         }
         modelRenderer->Draw(actor, P(actor.Position()), zoom, canvas, opacity);
         // Indicators must be submitted after the mesh, otherwise the model covers them.
