@@ -32,6 +32,19 @@ enum class View
     Shop
 };
 
+// Menus where the world clock stops and 1/2/3 pick an option.
+inline bool IsUpgradeMenu(View view)
+{
+    return view == View::Perks || view == View::Shop;
+}
+
+// Views during which GameWorld::Update leaves the simulation untouched.
+inline bool FreezesWorld(View view)
+{
+    return view == View::Pause || view == View::Map || view == View::Journal ||
+           view == View::Ending || view == View::Defeat || IsUpgradeMenu(view);
+}
+
 class GameWorld
 {
 public:

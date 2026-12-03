@@ -124,8 +124,7 @@ void GameWorld::Update(float dt)
             entry.second.moving = false;
         }
     }
-    if (view == View::Pause || view == View::Map || view == View::Journal || view == View::Ending ||
-        view == View::Defeat || view == View::Perks || view == View::Shop)
+    if (FreezesWorld(view))
     {
         firing = false;
         return;

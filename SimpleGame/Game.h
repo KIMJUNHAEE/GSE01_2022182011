@@ -62,6 +62,15 @@ private:
     Vec2 mouse = {900, 450};
     bool mouseHeld = false, mouseInside = false, shotPressed = false;
     Vec2 P(Vec2 grid, float z = 0) const;
+    Vec2 MoveInput() const;
+    void BeginWorld(GameWorld next);
+    void OnWorldReplaced(bool showArrival);
+    void KeyTitle(unsigned char key);
+    void KeyEnding(unsigned char key);
+    void KeyDefeat(unsigned char key);
+    void KeyUpgradeMenu(unsigned char key);
+    void KeyDialogue(unsigned char key);
+    void KeyExplore(unsigned char key);
     void Poly(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
     void Box(Vec2 p, float w, float d, float z, float h, Color top, Color left, Color right);
     void Draw(const Prop& actor) override;

@@ -118,11 +118,9 @@ void Game::ClearInput()
 void Game::Tick(float dt)
 {
     dt = Clamp(dt, 0, .05f);
-    Vec2 input = {float((keys['d'] || arrows[3]) - (keys['a'] || arrows[2])),
-                  float((keys['s'] || arrows[1]) - (keys['w'] || arrows[0]))};
     world.pursuitSpawnRadius =
         ((std::max)(renderer.View().width, renderer.View().height) + 400) / zoom;
-    world.Move(input, dt, running);
+    world.Move(MoveInput(), dt, running);
     zoom += (desiredZoom - zoom) * (1 - std::exp(-dt * 8));
     if (world.view != View::Title)
     {
@@ -141,7 +139,7 @@ void Game::Tick(float dt)
         world.facing = world.aim;
     }
     world.firing = (mouseHeld || shotPressed) && mouseInside && world.view == View::Explore &&
-                   !(mouse.x > 1180 && mouse.y < 226);
+                   !UiLayout::OverMinimap(mouse);
     shotPressed = false;
     UpdateCharacterModels();
     world.Update(dt);
@@ -199,6 +197,32 @@ void Game::Tick(float dt)
     }
 }
 
+Vec2 Game::MoveInput() const
+{
+    // Keys and arrows are combined per axis, so pressing both never doubles the input.
+    return {float((keys['d'] || arrows[3]) - (keys['a'] || arrows[2])),
+            float((keys['s'] || arrows[1]) - (keys['w'] || arrows[0]))};
+}
+
+void Game::OnWorldReplaced(bool showArrival)
+{
+    SnapCamera();
+    ClearInput();
+    UpdateCharacterModels(true);
+    modelBindingRevision = uint64_t(-1);
+    if (showArrival)
+    {
+        arrival = 0;
+    }
+}
+
+void Game::BeginWorld(GameWorld next)
+{
+    world = std::move(next);
+    world.Start();
+    OnWorldReplaced(true);
+}
+
 void Game::Key(unsigned char key, bool down)
 {
     key = (unsigned char)std::tolower(key);
@@ -207,94 +231,116 @@ void Game::Key(unsigned char key, bool down)
     {
         return;
     }
-    if (world.view == View::Title)
+    switch (world.view)
     {
-        if (key == 13 || key == ' ')
-        {
-            world.Start();
-            arrival = 0;
-        }
-        if (key == 27)
-        {
-            exitRequested = true;
-        }
+        case View::Title:
+            KeyTitle(key);
+            break;
+        case View::Ending:
+            KeyEnding(key);
+            break;
+        case View::Defeat:
+            KeyDefeat(key);
+            break;
+        case View::Perks:
+        case View::Shop:
+            KeyUpgradeMenu(key);
+            break;
+        case View::Dialogue:
+            KeyDialogue(key);
+            break;
+        default:
+            KeyExplore(key);
+            break;
+    }
+}
+
+void Game::KeyTitle(unsigned char key)
+{
+    if (key == KeyCode::Enter || key == ' ')
+    {
+        world.Start();
+        arrival = 0;
+    }
+    if (key == KeyCode::Escape)
+    {
+        exitRequested = true;
+    }
+}
+
+void Game::KeyEnding(unsigned char key)
+{
+    if (key != KeyCode::Enter)
+    {
         return;
     }
-    if (world.view == View::Ending)
+    // Growth, perks, scrap and supplies travel to the next planet.
+    GameWorld next(world.mapSeed ^ 0x6ac1e581u, 1);
+    next.stats = world.stats;
+    BeginWorld(std::move(next));
+}
+
+void Game::KeyDefeat(unsigned char key)
+{
+    if (key == 'r' && world.RetrySurvival())
     {
-        if (key == 13)
+        OnWorldReplaced(false);
+    }
+    else if (key == 'r')
+    {
+        BeginWorld(GameWorld(world.mapSeed, world.planetIndex));
+    }
+    else if (key == 'n')
+    {
+        BeginWorld(GameWorld(0, 0));
+    }
+    else if (key == KeyCode::Escape)
+    {
+        exitRequested = true;
+    }
+}
+
+void Game::KeyUpgradeMenu(unsigned char key)
+{
+    if (key >= '1' && key <= '3')
+    {
+        if (world.view == View::Perks)
         {
-            const auto progression = world.stats;
-            world = GameWorld(world.mapSeed ^ 0x6ac1e581u, 1);
-            world.stats = progression;
-            world.Start();
-            SnapCamera();
-            arrival = 0;
-            ClearInput();
+            world.ChoosePerk(key - '1');
         }
+        else
+        {
+            world.BuyUpgrade(key - '1');
+        }
+    }
+    else if (world.view == View::Shop && (key == KeyCode::Escape || key == 'e'))
+    {
+        world.view = View::Explore;
+    }
+    ClearInput();
+}
+
+void Game::KeyDialogue(unsigned char key)
+{
+    if (key != 'e' && key != ' ' && key != KeyCode::Enter)
+    {
         return;
     }
-    if (world.view == View::Defeat)
+    // The first press reveals the whole line, the next one advances.
+    if (!world.dialogue.empty() && typing < world.dialogue.front().text.size())
     {
-        if (key == 'r' || key == 'n')
-        {
-            if (key == 'r' && world.RetrySurvival())
-            {
-                SnapCamera();
-                ClearInput();
-                UpdateCharacterModels(true);
-                modelBindingRevision = uint64_t(-1);
-                return;
-            }
-            uint32_t seed = key == 'r' ? world.mapSeed : 0;
-            world = GameWorld(seed, key == 'r' ? world.planetIndex : 0);
-            world.Start();
-            SnapCamera();
-            arrival = 0;
-            ClearInput();
-        }
-        else if (key == 27)
-        {
-            exitRequested = true;
-        }
-        return;
+        typing = (float)world.dialogue.front().text.size();
     }
-    if (world.view == View::Perks || world.view == View::Shop)
+    else
     {
-        if (key >= '1' && key <= '3')
-        {
-            if (world.view == View::Perks)
-            {
-                world.ChoosePerk(key - '1');
-            }
-            else
-            {
-                world.BuyUpgrade(key - '1');
-            }
-        }
-        else if (world.view == View::Shop && (key == 27 || key == 'e'))
-        {
-            world.view = View::Explore;
-        }
-        ClearInput();
-        return;
+        world.Advance();
     }
-    if (world.view == View::Dialogue)
-    {
-        if (key == 'e' || key == ' ' || key == 13)
-        {
-            if (!world.dialogue.empty() && typing < world.dialogue.front().text.size())
-            {
-                typing = (float)world.dialogue.front().text.size();
-            }
-            else
-            {
-                world.Advance();
-            }
-        }
-        return;
-    }
-    if (key == 27)
+}
+
+void Game::KeyExplore(unsigned char key)
+{
+    // Explore and its overlays (pause, map, journal).
+    if (key == KeyCode::Escape)
     {
         world.view = world.view == View::Explore ? View::Pause : View::Explore;
         ClearInput();
@@ -312,7 +358,7 @@ void Game::Key(unsigned char key, bool down)
         ClearInput();
         return;
     }
-    if (key == 9 && world.view != View::Pause)
+    if (key == KeyCode::Tab && world.view != View::Pause)
     {
         world.planet.selectedProject = (world.planet.selectedProject + 1) % Projects::Count;
         ClearInput();
@@ -320,7 +366,7 @@ void Game::Key(unsigned char key, bool down)
     }
     if (world.view == View::Pause)
     {
-        if (key == 13)
+        if (key == KeyCode::Enter)
         {
             world.view = View::Explore;
         }
@@ -331,6 +377,7 @@ void Game::Key(unsigned char key, bool down)
         }
         return;
     }
+    // The actions below check for View::Explore themselves; on the map or journal they do nothing.
     if (key == 'e')
     {
         world.Interact();
@@ -342,8 +389,7 @@ void Game::Key(unsigned char key, bool down)
     }
     if (world.view == View::Explore && key == ' ')
     {
-        world.Dash({float(keys['d'] - keys['a'] + arrows[3] - arrows[2]),
-                    float(keys['s'] - keys['w'] + arrows[1] - arrows[0])});
+        world.Dash(MoveInput());
     }
     if (key == 'h')
     {
@@ -393,15 +439,16 @@ void Game::Wheel(int direction)
 
 void Game::Click(float x, float y)
 {
-    if (world.view == View::Title && x >= 100 && x <= 445 && y >= 581 && y <= 648)
+    const Vec2 point = {x, y};
+    const int card = UiLayout::CardAt(point);
+    if (world.view == View::Title && UiLayout::TitleButton.Contains(point))
     {
         world.Start();
         arrival = 0;
     }
-    else if ((world.view == View::Perks || world.view == View::Shop) && x >= 420 && x <= 1020 &&
-             y >= 280 && y < 580)
+    else if (IsUpgradeMenu(world.view) && card >= 0)
     {
-        const int index = (int)(y - 280) / 100;
+        const int index = card;
         if (world.view == View::Perks)
         {
             world.ChoosePerk(index);
@@ -427,7 +474,7 @@ void Game::Click(float x, float y)
             SnapCamera();
         }
     }
-    else if (world.view == View::Explore && x > 1180 && y < 226)
+    else if (world.view == View::Explore && UiLayout::OverMinimap(point))
     {
         Key('m', true);
     }
@@ -456,7 +503,7 @@ void Game::MouseButton(float x, float y, bool down)
         world.firing = false;
         return;
     }
-    if (world.view == View::Explore && !(x > 1180 && y < 226))
+    if (world.view == View::Explore && !UiLayout::OverMinimap({x, y}))
     {
         mouseHeld = true;
         shotPressed = true;
@@ -1175,7 +1222,7 @@ void Game::Render()
         HUD();
         CombatHUD();
         ChapterOverlay();
-        if (world.view == View::Perks || world.view == View::Shop)
+        if (IsUpgradeMenu(world.view))
         {
             UpgradeMenu();
         }

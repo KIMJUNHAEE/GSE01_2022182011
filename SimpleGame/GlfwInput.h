@@ -25,13 +25,13 @@ namespace GlfwInput
         {
             case GLFW_KEY_ENTER:
             case GLFW_KEY_KP_ENTER:
-                return 13;
+                return KeyCode::Enter;
             case GLFW_KEY_ESCAPE:
-                return 27;
+                return KeyCode::Escape;
             case GLFW_KEY_SPACE:
                 return ' ';
             case GLFW_KEY_TAB:
-                return 9;
+                return KeyCode::Tab;
             default:
                 return 0;
         }
