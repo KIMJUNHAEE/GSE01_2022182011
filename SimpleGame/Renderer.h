@@ -70,6 +70,7 @@ private:
     void ResizeMultisampleTarget(int width, int height);
     void ReleaseMultisampleTarget();
     void ResolveScene();
+    void ResizeBlurTargets(int sceneWidth, int sceneHeight);
     GLuint CreateRenderTexture(int width, int height);
     void DrawFullscreenQuad(GLuint shader);
 
@@ -100,7 +101,9 @@ private:
     int m_RequestedSamples = 0, m_SceneSamples = 0;
     GLint m_MaxTextureSize = 0;
 
-    static const int BLUR_TEX_SIZE = 128;
+    // Blur targets follow the screen's aspect ratio, so bloom stays round on 16:9/ultrawide.
+    static const int BLUR_WIDTH = 320;
+    int m_BlurWidth = BLUR_WIDTH, m_BlurHeight = 200;
     GLuint m_BlurFBO[2] = {0, 0};
     GLuint m_BlurTex[2] = {0, 0};
     int m_OutputX = 1440, m_OutputY = 900;

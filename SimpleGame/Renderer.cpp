@@ -158,7 +158,7 @@ void Renderer::CreateFramebuffers()
     // doesn't need full resolution and this keeps it cheap).
     for (int i = 0; i < 2; i++)
     {
-        m_BlurTex[i] = CreateRenderTexture(BLUR_TEX_SIZE, BLUR_TEX_SIZE);
+        m_BlurTex[i] = CreateRenderTexture(m_BlurWidth, m_BlurHeight);
         glGenFramebuffers(1, &m_BlurFBO[i]);
         glBindFramebuffer(GL_FRAMEBUFFER, m_BlurFBO[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_BlurTex[i],
@@ -261,6 +261,25 @@ void Renderer::ResizeMultisampleTarget(int width, int height)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void Renderer::ResizeBlurTargets(int sceneWidth, int sceneHeight)
+{
+    const int height =
+        std::clamp(int(std::round(BLUR_WIDTH * double(sceneHeight) / sceneWidth)), 32, 1024);
+    if (height == m_BlurHeight)
+    {
+        return;
+    }
+    m_BlurWidth = BLUR_WIDTH;
+    m_BlurHeight = height;
+    for (GLuint texture : m_BlurTex)
+    {
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_BlurWidth, m_BlurHeight, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void Renderer::ResolveScene()
 {
     if (m_SceneSamples <= 1)
@@ -321,6 +340,7 @@ void Renderer::ResizeSceneTarget()
     m_SceneWidth = width;
     m_SceneHeight = height;
     ResizeMultisampleTarget(width, height);
+    ResizeBlurTargets(width, height);
     std::cout << "[Display] output " << m_OutputX << 'x' << m_OutputY << " / scene " << width << 'x'
               << height << " / MSAA " << m_SceneSamples << "x / HUD native / adaptive aspect\n";
 }
@@ -340,7 +360,7 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
     glActiveTexture(GL_TEXTURE0);
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_BlurFBO[0]);
-    glViewport(0, 0, BLUR_TEX_SIZE, BLUR_TEX_SIZE);
+    glViewport(0, 0, m_BlurWidth, m_BlurHeight);
     glBindTexture(GL_TEXTURE_2D, m_SceneColorTex);
     glUniform2f(glGetUniformLocation(m_BlurShader, "u_TexelSize"), 1.f / m_SceneWidth,
                 1.f / m_SceneHeight);
@@ -349,9 +369,12 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
 
     GLuint texelUniform = glGetUniformLocation(m_BlurShader, "u_TexelSize");
     GLuint dirUniform = glGetUniformLocation(m_BlurShader, "u_Direction");
-    glUniform2f(texelUniform, 1.f / BLUR_TEX_SIZE, 1.f / BLUR_TEX_SIZE);
+    // Wider taps over more passes give the same soft radius as before, but at a higher
+    // resolution: no blocky, flickering glow on large screens.
+    const float spread = 2.f;
+    glUniform2f(texelUniform, spread / m_BlurWidth, spread / m_BlurHeight);
 
-    const int EXTRA_PASSES = 2;
+    const int EXTRA_PASSES = 4;
     int srcIndex = 0;
     for (int i = 0; i < 1 + EXTRA_PASSES; i++)
     {
