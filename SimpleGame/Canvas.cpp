@@ -67,10 +67,33 @@ Canvas::Canvas()
 Canvas::~Canvas()
 {
     Release();
+    for (const auto& entry : fontCache)
+    {
+        DeleteObject((HFONT)entry.second);
+    }
+    if (measureDc)
+    {
+        DeleteDC((HDC)measureDc);
+    }
     for (const auto& file : loadedFonts)
     {
         RemoveFontResourceExW(file.c_str(), FR_PRIVATE, nullptr);
     }
+}
+
+void* Canvas::Font(int pixelSize, bool bold)
+{
+    const int key = pixelSize * 2 + (bold ? 1 : 0);
+    auto found = fontCache.find(key);
+    if (found != fontCache.end())
+    {
+        return found->second;
+    }
+    const int weight = bold ? (UsingGameFont() ? FW_BOLD : FW_SEMIBOLD) : FW_NORMAL;
+    HFONT font = CreateFontW(-pixelSize, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                             DEFAULT_PITCH, (bold ? boldFace : regularFace).c_str());
+    return fontCache.emplace(key, font).first->second;
 }
 
 void Canvas::Release()
@@ -327,10 +350,7 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
         textCache.erase(oldest);
     }
     HDC dc = CreateCompatibleDC(nullptr);
-    const int weight = bold ? (UsingGameFont() ? FW_BOLD : FW_SEMIBOLD) : FW_NORMAL;
-    HFONT font = CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                             DEFAULT_PITCH, (bold ? boldFace : regularFace).c_str());
+    HFONT font = (HFONT)Font(size, bold);
     HGDIOBJ oldFont = SelectObject(dc, font);
     SIZE extent = {};
     GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);
@@ -347,7 +367,6 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
     if (!bitmap || !pixels)
     {
         SelectObject(dc, oldFont);
-        DeleteObject(font);
         DeleteDC(dc);
         throw std::runtime_error("Unicode font rasterization failed");
     }
@@ -371,7 +390,6 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
     SelectObject(dc, oldBitmap);
     DeleteObject(bitmap);
     SelectObject(dc, oldFont);
-    DeleteObject(font);
     DeleteDC(dc);
     TextImage result;
     result.width = w;
@@ -406,5 +424,33 @@ float Canvas::Text(float x, float y, const std::wstring& text, int size, Color c
 
 float Canvas::Measure(const std::wstring& text, int size, bool bold)
 {
-    return (GetText(text, size, bold).width - 4) / fontScale;
+    const int pixels = (std::max)(1, int(std::round(size * fontScale)));
+    const std::wstring key = std::to_wstring(pixels) + (bold ? L"b:" : L"r:") + text;
+    auto drawn = textCache.find(key);
+    if (drawn != textCache.end())
+    {
+        return (drawn->second.width - 4) / fontScale;
+    }
+    auto measured = widthCache.find(key);
+    if (measured != widthCache.end())
+    {
+        return measured->second;
+    }
+    if (!measureDc)
+    {
+        measureDc = CreateCompatibleDC(nullptr);
+    }
+    HDC dc = (HDC)measureDc;
+    HGDIOBJ oldFont = SelectObject(dc, (HFONT)Font(pixels, bold));
+    SIZE extent = {};
+    GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);
+    SelectObject(dc, oldFont);
+    if (widthCache.size() > 8192)
+    {
+        widthCache.clear();
+    }
+    // Same formula as GetText, so measured and drawn widths always agree.
+    const float width = ((std::max)(1L, extent.cx + 4) - 4) / fontScale;
+    widthCache.emplace(key, width);
+    return width;
 }

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <unordered_map>
 
 struct Color
 {
@@ -128,6 +129,11 @@ private:
     };
 
     std::map<std::wstring, TextImage> textCache;
+    // Measuring text must not rasterize it: word wrap measures many growing prefixes per frame
+    // (the dialogue typewriter changes them every frame). Widths come from GDI metrics only.
+    std::unordered_map<std::wstring, float> widthCache;
+    std::map<int, void*> fontCache; // HFONT per pixel size and weight, reused for every string
+    void* measureDc = nullptr;      // HDC kept for measuring
     std::vector<std::wstring> loadedFonts;
     std::wstring regularFace = L"Malgun Gothic", boldFace = L"Malgun Gothic";
     std::vector<CachedMesh> meshes;
@@ -146,4 +152,5 @@ private:
     void Release();
     void LoadFonts();
     const TextImage& GetText(const std::wstring& text, int size, bool bold);
+    void* Font(int pixelSize, bool bold);
 };
