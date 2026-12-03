@@ -102,7 +102,7 @@ void Game::DrawEnemyWarning(const Enemy& enemy)
     const Color warning = Red.Fade(.55f + .2f * std::sin(world.time * 17));
     Vec2 source = P(enemy.Position(), 24);
     Vec2 direction = P(enemy.target, 24) - source;
-    float length = GameWorld::Distance(direction, {});
+    float length = Length(direction);
     direction = length > 1 ? direction * (1 / length) : Vec2{1, 0};
     canvas.Line(source, source + direction * 290.f * zoom, warning, 1.5f);
 }

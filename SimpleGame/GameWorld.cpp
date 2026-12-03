@@ -66,7 +66,7 @@ void GameWorld::Move(Vec2 direction, float dt, bool running)
         dashRemaining = (std::max)(0.f, dashRemaining - dt);
         invulnerability = (std::max)(invulnerability, dt + .001f);
     }
-    float len = Distance(direction, {});
+    float len = Length(direction);
     if (len < .01f)
     {
         return;
@@ -74,10 +74,9 @@ void GameWorld::Move(Vec2 direction, float dt, bool running)
     direction = direction * (1 / len);
     const Vec2 previous = PlayerPosition();
     facing = direction;
-    Vec2 delta = {(direction.x / 84 + direction.y / 42) * speed * dt,
-                  (direction.y / 42 - direction.x / 84) * speed * dt};
+    Vec2 delta = Unproject(direction) * (speed * dt);
     // Small substeps prevent tunnelling, even after a slow frame or while sprinting.
-    int steps = (std::max)(1, (int)std::ceil(Distance(delta, {}) / .07f));
+    int steps = (std::max)(1, (int)std::ceil(Length(delta) / .07f));
     delta = delta * (1.f / steps);
     for (int i = 0; i < steps; ++i)
     {
@@ -95,7 +94,7 @@ void GameWorld::Move(Vec2 direction, float dt, bool running)
         }
     }
     const Vec2 traveled = Project(PlayerPosition()) - Project(previous);
-    playerMoveSpeed = dt > 0 ? Distance(traveled, {}) / dt : 0;
+    playerMoveSpeed = dt > 0 ? Length(traveled) / dt : 0;
     player->animation.Advance(traveled);
 }
 
@@ -173,7 +172,7 @@ void GameWorld::UpdateCompanion(float dt)
     }
     captainRepathCooldown = (std::max)(0.f, captainRepathCooldown - dt);
     if (trail.empty() ||
-        (trail.size() < 512 && Distance(Project(trail.back() - PlayerPosition()), {}) > .01f))
+        (trail.size() < 512 && Length(Project(trail.back() - PlayerPosition())) > .01f))
     {
         // Keep the collision-tested player path, including its final partial step.
         trail.push_back(PlayerPosition());
@@ -192,7 +191,7 @@ void GameWorld::UpdateCompanion(float dt)
     Vec2 previous = CaptainPosition();
     for (Vec2 point : trail)
     {
-        remaining += Distance(Project(point - previous), {});
+        remaining += Length(Project(point - previous));
         previous = point;
     }
     // Screen-space units match player movement in every isometric direction.
@@ -226,7 +225,7 @@ void GameWorld::UpdateCompanion(float dt)
     while (budget > .0001f && !trail.empty())
     {
         const Vec2 position = CaptainPosition(), delta = trail.front() - position;
-        const float distance = Distance(delta, {}), pixels = Distance(Project(delta), {});
+        const float distance = Length(delta), pixels = Length(Project(delta));
         if (pixels < .001f)
         {
             trail.pop_front();
@@ -284,7 +283,7 @@ void GameWorld::UpdateNearby()
             delta = {(std::max)(0.f, std::abs(delta.x) - p.Width() * .5f),
                      (std::max)(0.f, std::abs(delta.y) - p.Depth() * .5f)};
         }
-        const float d = Distance(delta, {});
+        const float d = Length(delta);
         if (p.kind == PropKind::Ship)
         {
             if (d < 2.7f)

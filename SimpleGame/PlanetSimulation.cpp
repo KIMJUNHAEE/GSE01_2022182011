@@ -427,14 +427,14 @@ void GameWorld::UpdatePlanet(float dt)
             while (resident.waypoint < resident.route.size() && budget > .001f)
             {
                 Vec2 target = resident.route[resident.waypoint];
-                float distance = Distance(Project(target) - Project(actor->Position()), {});
+                float distance = Length(Project(target) - Project(actor->Position()));
                 float travel = (std::min)(budget, distance);
                 if (distance > .01f)
                 {
                     MoveActor(*actor, target, speed, travel / speed);
                 }
                 budget -= travel;
-                if (Distance(Project(target) - Project(actor->Position()), {}) < .1f)
+                if (Length(Project(target) - Project(actor->Position())) < .1f)
                 {
                     ++resident.waypoint;
                 }

@@ -224,13 +224,13 @@ void GameWorld::MoveActor(Actor& actor, Vec2 target, float speed, float dt)
 {
     Vec2 position = actor.Position();
     Vec2 direction = Project(target) - Project(position);
-    float distance = Distance(direction, {});
+    float distance = Length(direction);
     if (distance < .01f)
     {
         return;
     }
     Vec2 delta = Unproject(direction * ((std::min)(distance, speed * dt) / distance));
-    int steps = (std::max)(1, (int)std::ceil(Distance(delta, {}) / .06f));
+    int steps = (std::max)(1, (int)std::ceil(Length(delta) / .06f));
     delta = delta * (1.f / steps);
     for (int i = 0; i < steps; ++i)
     {

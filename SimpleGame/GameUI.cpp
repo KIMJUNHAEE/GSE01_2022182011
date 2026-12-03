@@ -286,7 +286,7 @@ void Game::HudObjectiveMarker()
             if (GameWorld::Distance(screen, target) > 10)
             {
                 Vec2 d = target - screen;
-                d = d * (1 / GameWorld::Distance(d, {}));
+                d = d * (1 / Length(d));
                 const Vec2 tip = screen + d * 22, side = {-d.y, d.x};
                 canvas.Triangle(tip, screen + d * 14 + side * 5, screen + d * 14 - side * 5,
                                 Accent);

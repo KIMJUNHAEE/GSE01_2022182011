@@ -121,7 +121,7 @@ void Game::Tick(float dt)
         }
     }
     Vec2 aimDirection = mouse - P(world.PlayerPosition(), 24);
-    float aimLength = GameWorld::Distance(aimDirection, {});
+    float aimLength = Length(aimDirection);
     if (aimLength > 1 && mouseInside && world.view == View::Explore)
     {
         world.aim = aimDirection * (1 / aimLength);

@@ -32,7 +32,7 @@ bool GameWorld::Dash(Vec2 direction)
     {
         return false;
     }
-    const float length = Distance(direction, {});
+    const float length = Length(direction);
     dashDirection = length > .01f ? direction * (1 / length) : facing;
     dashRemaining = .18f;
     dashCooldown = 2;

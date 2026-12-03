@@ -589,8 +589,7 @@ namespace
         const auto start = world.PlayerPosition();
         world.Move({}, .18f, false);
         Require(world.Walkable(world.PlayerPosition()) &&
-                    GameWorld::Distance(GameWorld::Project(world.PlayerPosition() - start), {}) >
-                        100,
+                    Length(GameWorld::Project(world.PlayerPosition() - start)) > 100,
                 "Dash did not move the player on walkable terrain");
         for (int index : {2, 0, 1})
         {
@@ -612,8 +611,7 @@ namespace
         for (const auto& enemy : world.scene.Actors<Enemy>())
         {
             Require(enemy.pursuit && world.Walkable(enemy.Position()) &&
-                        GameWorld::Distance(
-                            GameWorld::Project(enemy.Position() - world.PlayerPosition()), {}) >
+                        Length(GameWorld::Project(enemy.Position() - world.PlayerPosition())) >
                             1400,
                     "Pursuer spawned beside the player or inside a collider");
         }
@@ -794,8 +792,7 @@ namespace
             const Vec2 previous = world.CaptainPosition();
             world.Move({1, 0}, dt, frame >= 200);
             world.Update(dt);
-            const float traveled =
-                GameWorld::Distance(GameWorld::Project(world.CaptainPosition() - previous), {});
+            const float traveled = Length(GameWorld::Project(world.CaptainPosition() - previous));
             if (frame > 30 && traveled < .001f)
             {
                 ++stationaryFrames;
@@ -811,8 +808,8 @@ namespace
             world.Move({}, 1 / 60.f, false);
             world.Update(1 / 60.f);
         }
-        const float gap = GameWorld::Distance(
-            GameWorld::Project(world.PlayerPosition() - world.CaptainPosition()), {});
+        const float gap =
+            Length(GameWorld::Project(world.PlayerPosition() - world.CaptainPosition()));
         Require(gap >= 43.9f && gap < 65, "Companion did not settle at its following distance");
         const Vec2 stopped = world.CaptainPosition();
         for (int i = 0; i < 30; ++i)
@@ -865,7 +862,7 @@ namespace
             Vec2 previous = w.PlayerPosition();
             for (Vec2 point : candidate)
             {
-                length += GameWorld::Distance(GameWorld::Project(point - previous), {});
+                length += Length(GameWorld::Project(point - previous));
                 previous = point;
             }
             if (length < best)
@@ -881,7 +878,7 @@ namespace
             while (GameWorld::Distance(w.PlayerPosition(), goal) > .025f && guard++ < 30000)
             {
                 Vec2 d = GameWorld::Project(goal) - GameWorld::Project(w.PlayerPosition());
-                float remaining = GameWorld::Distance(d, {});
+                float remaining = Length(d);
                 float dt = (std::min)(1 / 120.f, remaining / w.stats.MoveSpeed());
                 w.Move(d, dt, false);
                 w.Update(dt);

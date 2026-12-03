@@ -84,7 +84,7 @@ namespace
 void GameWorld::GeneratePlanet()
 {
     // Isometric grid axes have equal projected lengths. Size roads using level-one walking speed.
-    const float gridUnit = Distance(Project({1, 0}), {});
+    const float gridUnit = Length(Project({1, 0}));
     const int spacing =
         (int)std::round(PlayerStats{}.MoveSpeed() * PlanetRules::TravelSeconds / gridUnit);
     auto jitter = [&]()
@@ -109,8 +109,7 @@ void GameWorld::GeneratePlanet()
                                  (int)(std::max)(segment.first.x, segment.second.x) + 2,
                                  (int)(std::max)(segment.first.y, segment.second.y) + 2, 5});
         }
-        float length =
-            Distance(Project(corner) - Project(a), {}) + Distance(Project(b) - Project(corner), {});
+        float length = Length(Project(corner) - Project(a)) + Length(Project(b) - Project(corner));
         planet.roads.push_back({link.first, link.second, length / PlayerStats{}.MoveSpeed()});
     }
     for (int i = 0; i < PlanetRules::VillageCount; ++i)

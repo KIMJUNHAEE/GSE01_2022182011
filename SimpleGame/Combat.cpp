@@ -7,7 +7,7 @@ namespace
 {
     Vec2 Normalize(Vec2 direction)
     {
-        float length = GameWorld::Distance(direction, {});
+        float length = Length(direction);
         return length > .001f ? direction * (1.f / length) : Vec2{1, 0};
     }
 } // namespace
