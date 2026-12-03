@@ -168,7 +168,8 @@ def main():
     assert len(mobs) == 7 and mobs <= used, "Every completed mob must have a runtime binding"
     assert preset_ids <= used, "Every completed NPC preset must have a runtime binding"
     scenery_source = "\n".join((ROOT.parents[3] / f"SimpleGame/{name}.cpp").read_text(encoding="utf-8")
-                               for name in ("PlanetGeneration", "PlanetSimulation", "Chapter"))
+                               for name in ("PlanetGeneration", "PlanetSimulation", "Chapter",
+                                            "RecoveryProject", "GardenProject", "HarborProject"))
     for key in re.findall(r'"((?:Environment|Prop|Village|Facility)\.[^"]+)"', scenery_source):
         assert key in bindings, f"Unbound village scenery: {key}"
     architecture = metadata("Data/village_architecture.json", 1)

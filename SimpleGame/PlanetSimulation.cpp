@@ -295,240 +295,6 @@ void GameWorld::FinishResidentRoute(ResidentProfile& resident)
     resident.actionTimer = 16.f + resident.actor % 20;
 }
 
-void GameWorld::GenerateRecovery()
-{
-    auto& recovery = planet.recovery;
-    recovery.recipient = residentId;
-    for (auto& entry : planet.residents)
-    {
-        auto& resident = entry.second;
-        if (resident.village == 0 && resident.courier)
-        {
-            recovery.courier = resident.actor;
-            resident.name = L"배달부 루나";
-            scene.Find(resident.actor)->SetPosition(rooms[0] + Vec2{1, 0});
-        }
-        if (resident.village == 1 && !resident.courier && !resident.storyResident &&
-            recovery.engineer == InvalidActor)
-        {
-            recovery.engineer = resident.actor;
-            resident.name = L"정비공 테오";
-        }
-    }
-    Prop pump(PropKind::Habitat,
-              rooms[Projects::WaterVillage] + Vec2{0, PlanetRules::FacilityCenterY},
-              PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 158);
-    pump.modelBinding = "Facility.WaterPump";
-    recovery.pump = Spawn(pump).Id();
-    recovery.history.push_back(
-        L"급수 장치가 멈췄다. 부품을 든 배달부가 경비 때문에 출발하지 못한다.");
-}
-
-bool GameWorld::IsRecoveryParticipant(ActorId actor) const
-{
-    const auto& recovery = planet.recovery;
-    return actor != InvalidActor && recovery.stage != RecoveryStage::Complete &&
-           (actor == recovery.courier || actor == recovery.recipient || actor == recovery.engineer);
-}
-
-void GameWorld::SetRecoveryStage(RecoveryStage stage, const std::wstring& message)
-{
-    auto& recovery = planet.recovery;
-    if (recovery.stage == stage || recovery.stage == RecoveryStage::Complete)
-    {
-        return;
-    }
-    recovery.stage = stage;
-    recovery.interactionTime = 0;
-    recovery.history.push_back(message);
-    monitoring.Record(time, "settlement_recovery", message, Projects::WaterVillage, recovery.pump);
-    Notify(message);
-    if (stage == RecoveryStage::Complete)
-    {
-        GainExperience(80);
-        RefreshVillageNews();
-        const auto local = planet.villages[1].bulletin;
-        SpreadNews(1, local, InvalidActor, false);
-        for (ActorId id : {recovery.courier, recovery.engineer})
-        {
-            auto& resident = planet.residents.at(id);
-            BeginResidentRoute(resident, planet.homes.at(resident.home).entrance,
-                               ResidentActivity::Returning, resident.village);
-        }
-    }
-}
-
-void GameWorld::UpdateRecovery(float dt)
-{
-    auto& recovery = planet.recovery;
-    if (recovery.stage == RecoveryStage::Complete)
-    {
-        return;
-    }
-    const auto* courier = scene.Find(recovery.courier);
-    const auto* recipient = scene.Find(recovery.recipient);
-    const auto* engineer = scene.Find(recovery.engineer);
-    const auto* pump = scene.Find(recovery.pump);
-    if (!courier || !recipient || !engineer || !pump || !courier->IsActive() ||
-        !recipient->IsActive() || !engineer->IsActive() || !pump->IsActive())
-    {
-        recovery.interactionTime = 0;
-        return;
-    }
-    const Vec2 handover = recipient->Position() + Vec2{.85f, 0};
-    const Vec2 briefing = recipient->Position() + Vec2{0, .85f};
-    const Vec2 worksite = pump->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
-    switch (recovery.stage)
-    {
-        case RecoveryStage::WaitingForRoad:
-            if (CampClear(0))
-            {
-                SetRecoveryStage(RecoveryStage::Delivering,
-                                 L"주거구역의 길이 열렸다. 루나가 수리 부품과 편지를 배달한다.");
-            }
-            break;
-        case RecoveryStage::Delivering:
-            if (ApproachResident(recovery.courier, handover, Projects::WaterVillage))
-            {
-                SetRecoveryStage(RecoveryStage::HandingOver,
-                                 L"루나가 세라에게 도착했다. 편지와 수리 부품을 건넨다.");
-            }
-            break;
-        case RecoveryStage::HandingOver:
-            if (Distance(courier->Position(), handover) > .2f)
-            {
-                SetRecoveryStage(RecoveryStage::Delivering,
-                                 L"배달부가 수신 주민을 다시 찾고 있다.");
-                break;
-            }
-            recovery.interactionTime += dt;
-            if (recovery.interactionTime >= 3)
-            {
-                auto& resident = planet.residents.at(recovery.courier);
-                SpreadNews(1, resident.carriedNews, resident.actor, true);
-                ++resident.deliveries;
-                ++planet.lettersDelivered;
-                SetRecoveryStage(RecoveryStage::CallingEngineer,
-                                 L"편지와 부품을 받은 세라가 정비공 테오에게 수리를 요청했다.");
-            }
-            break;
-        case RecoveryStage::CallingEngineer:
-            if (ApproachResident(recovery.engineer, briefing, Projects::WaterVillage))
-            {
-                SetRecoveryStage(RecoveryStage::BriefingEngineer,
-                                 L"세라가 테오에게 부품을 넘기며 급수 장치의 고장을 설명한다.");
-            }
-            break;
-        case RecoveryStage::BriefingEngineer:
-            recovery.interactionTime += dt;
-            if (recovery.interactionTime >= 3)
-            {
-                SetRecoveryStage(
-                    RecoveryStage::GoingToPump,
-                    L"부품을 받은 테오가 급수 장치로 향한다. 따라가 수리를 도울 수 있다.");
-            }
-            break;
-        case RecoveryStage::GoingToPump:
-            if (ApproachResident(recovery.engineer, worksite, Projects::WaterVillage))
-            {
-                SetRecoveryStage(
-                    RecoveryStage::Repairing,
-                    L"테오가 급수 장치를 수리한다. 장치 앞에서 E로 작업을 도울 수 있다.");
-            }
-            break;
-        case RecoveryStage::Repairing:
-            if (!ApproachResident(recovery.engineer, worksite, Projects::WaterVillage))
-            {
-                recovery.interactionTime = 0;
-                break;
-            }
-            recovery.interactionTime += dt;
-            if (recovery.interactionTime >= 10)
-            {
-                SetRecoveryStage(
-                    RecoveryStage::Complete,
-                    L"급수 재개! 주민들이 공동 급수대로 돌아온다. 번영 +12 · 경험치 +80");
-            }
-            break;
-        default:
-            break;
-    }
-}
-
-std::wstring GameWorld::RecoveryText() const
-{
-    const wchar_t* stages[] = {L"끊긴 편지 · 주거구역 경비 정리",
-                               L"끊긴 편지 · 배달부 이동 중",
-                               L"끊긴 편지 · 편지와 부품 인계",
-                               L"급수 복구 · 정비공 호출",
-                               L"급수 복구 · 주민과 정비공의 만남",
-                               L"급수 복구 · 현장으로 이동",
-                               L"급수 복구 · 작업 중",
-                               L"급수 복구 완료 · 주민들의 일상 재개"};
-    return stages[(int)planet.recovery.stage];
-}
-
-std::wstring GameWorld::RecoveryHint() const
-{
-    switch (planet.recovery.stage)
-    {
-        case RecoveryStage::WaitingForRoad:
-            return L"경비 때문에 부품 배달이 멈췄다. 금빛 표식을 따라 길을 열어 주자.";
-        case RecoveryStage::Delivering:
-        case RecoveryStage::HandingOver:
-            return L"루나가 세라에게 부품을 전한다. 배달은 다른 곳을 탐험해도 계속된다.";
-        case RecoveryStage::CallingEngineer:
-        case RecoveryStage::BriefingEngineer:
-            return L"소식을 받은 정비공이 움직인다. 두 주민의 만남을 확인해 보자.";
-        case RecoveryStage::GoingToPump:
-            return L"테오가 광장의 급수 장치로 간다. 부품을 받은 뒤 수리를 시작한다.";
-        case RecoveryStage::Repairing:
-            return planet.recovery.playerHelped ? L"부품 조립을 도왔다. 테오가 마무리하는 중이다."
-                                                : L"E로 부품 조립을 도우면 수리가 빨라진다.";
-        default:
-            return L"주거구역 번영 +12. 가동 중인 급수대와 달라진 주민의 소식을 확인하자.";
-    }
-}
-
-Vec2 GameWorld::RecoveryObjective() const
-{
-    const auto& recovery = planet.recovery;
-    if (recovery.stage == RecoveryStage::WaitingForRoad)
-    {
-        return RelayPosition(0);
-    }
-    const ActorId target = recovery.stage <= RecoveryStage::HandingOver        ? recovery.courier
-                           : recovery.stage <= RecoveryStage::BriefingEngineer ? recovery.engineer
-                                                                               : recovery.pump;
-    const auto* actor = scene.Find(target);
-    return actor ? actor->Position() : rooms[Projects::WaterVillage];
-}
-
-std::wstring GameWorld::RecoveryBubble(ActorId actor) const
-{
-    const auto& recovery = planet.recovery;
-    if (actor == recovery.courier)
-    {
-        if (recovery.stage == RecoveryStage::WaitingForRoad)
-        {
-            return L"경비 때문에 부품을 배달할 수 없어요.";
-        }
-        if (recovery.stage == RecoveryStage::HandingOver)
-        {
-            return L"세라 씨, 기다리던 편지와 부품이에요!";
-        }
-    }
-    if (actor == recovery.recipient && recovery.stage == RecoveryStage::BriefingEngineer)
-    {
-        return L"테오, 이 부품으로 급수 장치를 고쳐 줘요.";
-    }
-    if (actor == recovery.engineer && recovery.stage == RecoveryStage::Repairing)
-    {
-        return L"배관 연결 중… 조금만 기다려 주세요.";
-    }
-    return L"";
-}
-
 bool GameWorld::ApproachResident(ActorId id, Vec2 target, int village)
 {
     const auto* actor = scene.Find(id);
@@ -546,235 +312,21 @@ bool GameWorld::ApproachResident(ActorId id, Vec2 target, int village)
     return false;
 }
 
-void GameWorld::GenerateGarden()
+bool GameWorld::FacilityReady(int index) const
 {
-    auto& garden = planet.garden;
-    for (auto& entry : planet.residents)
-    {
-        auto& resident = entry.second;
-        if (resident.village != 2)
-        {
-            continue;
-        }
-        if (resident.courier)
-        {
-            garden.courier = resident.actor;
-            resident.name = L"정원 배달부 이안";
-        }
-        else if (garden.gardener == InvalidActor)
-        {
-            garden.gardener = resident.actor;
-            resident.name = L"재배 담당 미라";
-        }
-    }
-    Prop parts(PropKind::Crate,
-               {rooms[Projects::GardenVillage].x + 6,
-                (rooms[Projects::WaterVillage].y + rooms[Projects::GardenVillage].y) * .5f},
-               .7f, .7f, 30);
-    parts.modelBinding = "Prop.Crate";
-    garden.parts = Spawn(parts).Id();
-    Prop bed(PropKind::Habitat,
-             rooms[Projects::GardenVillage] + Vec2{0, PlanetRules::FacilityCenterY},
-             PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 147);
-    bed.modelBinding = "Facility.IrrigationBed";
-    garden.bed = Spawn(bed).Id();
-    garden.history.push_back(L"정원의 재배 설비가 멈췄다. 도로 옆 물자함에 교체 부품이 남아 있다.");
-}
-
-bool GameWorld::IsGardenParticipant(ActorId actor) const
-{
-    return actor != InvalidActor && planet.garden.stage != GardenStage::Complete &&
-           (actor == planet.garden.courier || actor == planet.garden.gardener);
-}
-
-void GameWorld::SetGardenStage(GardenStage stage, const std::wstring& message)
-{
-    auto& garden = planet.garden;
-    if (garden.stage == stage || garden.stage == GardenStage::Complete)
-    {
-        return;
-    }
-    garden.stage = stage;
-    garden.workTime = 0;
-    garden.history.push_back(message);
-    monitoring.Record(time, "garden_recovery", message, Projects::GardenVillage, garden.bed);
-    Notify(message);
-    if (stage == GardenStage::Complete)
-    {
-        GainExperience(100);
-        RefreshVillageNews();
-        const auto news = planet.villages[2].bulletin;
-        SpreadNews(2, news, InvalidActor, false);
-        for (ActorId id : {garden.courier, garden.gardener})
-        {
-            auto& resident = planet.residents.at(id);
-            BeginResidentRoute(resident, planet.homes.at(resident.home).entrance,
-                               ResidentActivity::Returning, resident.village);
-        }
-    }
-}
-
-void GameWorld::UpdateGarden(float dt)
-{
-    auto& garden = planet.garden;
-    if (garden.stage == GardenStage::Complete)
-    {
-        return;
-    }
-    const auto* parts = scene.Find(garden.parts);
-    const auto* bed = scene.Find(garden.bed);
-    const auto* gardener = scene.Find(garden.gardener);
-    const auto* courier = scene.Find(garden.courier);
-    if (!parts || !bed || !gardener || !courier || !bed->IsActive() || !gardener->IsActive() ||
-        !courier->IsActive())
-    {
-        garden.workTime = 0;
-        return;
-    }
-    const Vec2 worksite = bed->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
-    const bool gardenerReady = ApproachResident(garden.gardener, worksite, Projects::GardenVillage);
-    switch (garden.stage)
-    {
-        case GardenStage::WaitingForParts:
-            if (CampClear(1))
-            {
-                SetGardenStage(GardenStage::Fetching,
-                               L"정원 경비가 사라졌다. 이안이 도로 옆 물자함에서 부품을 회수한다.");
-            }
-            break;
-        case GardenStage::Fetching:
-            if (parts->IsActive() &&
-                ApproachResident(garden.courier, parts->Position() + Vec2{0, 1},
-                                 Projects::GardenVillage))
-            {
-                scene.Find(garden.parts)->SetActive(false);
-                SetGardenStage(GardenStage::Returning,
-                               L"이안이 부품을 확보했다. 정원으로 돌아가 미라에게 전달한다.");
-            }
-            break;
-        case GardenStage::Returning:
-            if (ApproachResident(garden.courier, worksite + Vec2{.85f, 0},
-                                 Projects::GardenVillage) &&
-                gardenerReady && Distance(courier->Position(), gardener->Position()) < 1.2f)
-            {
-                garden.workTime += dt;
-                if (garden.workTime >= 3)
-                {
-                    SetGardenStage(GardenStage::Installing,
-                                   L"이안이 미라에게 부품을 건넸다. 미라가 재배 설비를 복구한다.");
-                }
-            }
-            else
-            {
-                garden.workTime = 0;
-            }
-            break;
-        case GardenStage::Installing:
-            if (gardenerReady)
-            {
-                garden.workTime += dt;
-            }
-            if (garden.workTime >= 8)
-            {
-                SetGardenStage(
-                    GardenStage::Complete,
-                    L"정원 재배 재개! 주민들이 작업장으로 돌아온다. 번영 +15 · 경험치 +100");
-            }
-            break;
-        default:
-            break;
-    }
-}
-
-bool GameWorld::InteractGarden(ActorId actor)
-{
-    auto& garden = planet.garden;
-    if (actor == garden.parts &&
-        (garden.stage == GardenStage::WaitingForParts || garden.stage == GardenStage::Fetching))
-    {
-        garden.deliveredByPlayer = true;
-        scene.Find(garden.parts)->SetActive(false);
-        auto& courier = planet.residents.at(garden.courier);
-        courier.route.clear();
-        courier.waypoint = 0;
-        SetGardenStage(GardenStage::PlayerCarrying,
-                       L"교체 부품을 확보했다. 정원의 미라에게 E로 전달하자.");
-        planet.selectedProject = Projects::Garden;
-        return true;
-    }
-    if (actor != garden.bed && actor != garden.gardener && actor != garden.courier)
+    if (index < 0 || index >= Projects::Count || !CampClear(index))
     {
         return false;
     }
-    planet.selectedProject = Projects::Garden;
-    if (garden.stage == GardenStage::PlayerCarrying)
+    switch (index)
     {
-        const auto* gardener = scene.Find(garden.gardener);
-        if (gardener && gardener->IsActive() &&
-            Distance(PlayerPosition(), gardener->Position()) < 1.8f)
-        {
-            SetGardenStage(GardenStage::Installing,
-                           L"미라에게 교체 부품을 전달했다. 미라가 설비를 복구한다.");
-            return true;
-        }
-    }
-    if (actor == garden.bed)
-    {
-        Notify(GardenHint());
-    }
-    else
-    {
-        Say({{planet.residents.at(actor).name, GardenHint()}});
-    }
-    return true;
-}
-
-std::wstring GameWorld::GardenText() const
-{
-    const wchar_t* stages[] = {
-        L"멈춘 정원 · 교체 부품 회수",     L"멈춘 정원 · 배달부의 부품 회수",
-        L"멈춘 정원 · 미라에게 부품 전달", L"멈춘 정원 · 부품 운반 중",
-        L"멈춘 정원 · 재배 설비 복구 중",  L"정원 복구 완료 · 재배 작업 재개"};
-    return stages[(int)planet.garden.stage];
-}
-
-std::wstring GameWorld::GardenHint() const
-{
-    switch (planet.garden.stage)
-    {
-        case GardenStage::WaitingForParts:
-            return L"도로 옆 물자함에서 E로 부품을 찾거나, 정원 경비를 정리해 배달부를 보내자.";
-        case GardenStage::Fetching:
-            return L"이안이 부품을 회수하러 간다. 직접 먼저 찾아와도 된다.";
-        case GardenStage::PlayerCarrying:
-            return L"부품 운반 중. 정원 재배대의 담당 미라에게 E로 전달하자.";
-        case GardenStage::Returning:
-            return L"부품을 든 이안이 미라에게 돌아온다. 다른 마을을 도와도 운반은 계속된다.";
-        case GardenStage::Installing:
-            return L"부품이 도착했다. 미라가 정원의 재배 설비를 복구한다.";
+        case Projects::Water:
+            return planet.recovery.stage == RecoveryStage::Complete;
+        case Projects::Garden:
+            return planet.garden.stage == GardenStage::Complete;
         default:
-            return L"정원 번영 +15. 다시 자라는 식생과 작업하러 모이는 주민들을 확인하자.";
+            return planet.harbor.complete;
     }
-}
-
-Vec2 GameWorld::GardenObjective() const
-{
-    const auto& garden = planet.garden;
-    ActorId target = garden.bed;
-    if (garden.stage == GardenStage::WaitingForParts || garden.stage == GardenStage::Fetching)
-    {
-        target = garden.parts;
-    }
-    else if (garden.stage == GardenStage::PlayerCarrying)
-    {
-        target = garden.gardener;
-    }
-    else if (garden.stage == GardenStage::Returning)
-    {
-        target = garden.courier;
-    }
-    const auto* actor = scene.Find(target);
-    return actor ? actor->Position() : rooms[Projects::GardenVillage];
 }
 
 std::wstring GameWorld::ProjectText() const
@@ -783,9 +335,15 @@ std::wstring GameWorld::ProjectText() const
     {
         return L"문양의 메아리 · 유적 신호 조사";
     }
-    return planet.selectedProject == Projects::Harbor   ? HarborText()
-           : planet.selectedProject == Projects::Garden ? GardenText()
-                                                        : RecoveryText();
+    switch (planet.selectedProject)
+    {
+        case Projects::Harbor:
+            return HarborText();
+        case Projects::Garden:
+            return GardenText();
+        default:
+            return RecoveryText();
+    }
 }
 
 std::wstring GameWorld::ProjectHint() const
@@ -794,16 +352,28 @@ std::wstring GameWorld::ProjectHint() const
     {
         return L"유적 단말에 다가가 E로 조사하세요. 리브의 문양이 반응합니다.";
     }
-    return planet.selectedProject == Projects::Harbor   ? HarborHint()
-           : planet.selectedProject == Projects::Garden ? GardenHint()
-                                                        : RecoveryHint();
+    switch (planet.selectedProject)
+    {
+        case Projects::Harbor:
+            return HarborHint();
+        case Projects::Garden:
+            return GardenHint();
+        default:
+            return RecoveryHint();
+    }
 }
 
 const std::vector<std::wstring>& GameWorld::ProjectHistory() const
 {
-    return planet.selectedProject == Projects::Harbor   ? planet.harbor.history
-           : planet.selectedProject == Projects::Garden ? planet.garden.history
-                                                        : planet.recovery.history;
+    switch (planet.selectedProject)
+    {
+        case Projects::Harbor:
+            return planet.harbor.history;
+        case Projects::Garden:
+            return planet.garden.history;
+        default:
+            return planet.recovery.history;
+    }
 }
 
 void GameWorld::UpdatePlanet(float dt)

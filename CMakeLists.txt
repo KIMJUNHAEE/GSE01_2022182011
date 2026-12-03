@@ -115,6 +115,9 @@ set(game_sources
     GameWorld.cpp
     LevelOne.cpp
     Chapter.cpp
+    RecoveryProject.cpp
+    GardenProject.cpp
+    HarborProject.cpp
     ChapterUI.cpp
     GameUI.cpp
     PlanetGeneration.cpp

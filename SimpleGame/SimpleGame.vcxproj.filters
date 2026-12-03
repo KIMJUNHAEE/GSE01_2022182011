@@ -114,6 +114,9 @@
     <ClCompile Include="cgltf_impl.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Combat.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameCombat.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="RecoveryProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GardenProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="HarborProject.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameUI.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="PrototypeVerification.cpp"><Filter>소스 파일</Filter></ClCompile>
   </ItemGroup>

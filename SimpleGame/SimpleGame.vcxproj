@@ -231,6 +231,9 @@
     <ClCompile Include="GameWorld.cpp" />
     <ClCompile Include="LevelOne.cpp" />
     <ClCompile Include="Chapter.cpp" />
+    <ClCompile Include="RecoveryProject.cpp" />
+    <ClCompile Include="GardenProject.cpp" />
+    <ClCompile Include="HarborProject.cpp" />
     <ClCompile Include="ChapterUI.cpp" />
     <ClCompile Include="GameUI.cpp" />
     <ClCompile Include="PlanetGeneration.cpp" />

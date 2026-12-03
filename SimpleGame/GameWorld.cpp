@@ -727,9 +727,15 @@ Vec2 GameWorld::Objective() const
     {
         return RelayPosition(project);
     }
-    return project == Projects::Harbor   ? HarborObjective()
-           : project == Projects::Garden ? GardenObjective()
-                                         : RecoveryObjective();
+    switch (project)
+    {
+        case Projects::Harbor:
+            return HarborObjective();
+        case Projects::Garden:
+            return GardenObjective();
+        default:
+            return RecoveryObjective();
+    }
 }
 
 std::wstring GameWorld::ObjectiveText() const
