@@ -980,46 +980,49 @@ void Game::WorldScene()
 {
     world.scene.Draw(*this);
     const auto& recovery = world.planet.recovery;
-    const auto* pump = world.scene.Find(recovery.pump);
+    const auto* pump = world.scene.Find<Prop>(recovery.pump);
     if (pump && pump->IsVisible() && InView(*pump))
     {
         const bool complete = recovery.stage == RecoveryStage::Complete;
-        const Vec2 foot = P(pump->Position());
+        const Vec2 label = P(pump->Position(), pump->h + 40);
+        const Vec2 entrance = P(pump->Position() + Vec2{0, PlanetRules::FacilityFrontOffset});
         const Color color = complete ? Teal : Gold;
-        canvas.Ellipse(foot, 28 * zoom, 13 * zoom, color.Fade(.75f), false, 2 * zoom);
-        CenterText(foot.x, foot.y - 78 * zoom, complete ? L"공동 급수대 · 가동 중"
-                                                     : L"공동 급수대 · 수리 필요", 12, color);
+        canvas.Ellipse(entrance, 28 * zoom, 13 * zoom, color.Fade(.75f), false, 2 * zoom);
+        CenterText(label.x, label.y,
+                   complete ? L"공동 급수·전력소 · 가동 중" : L"공동 급수·전력소 · 수리 필요", 12,
+                   color);
         if (complete)
         {
             for (int i = 0; i < 7; ++i)
             {
                 const float fall = std::fmod(world.time * 1.3f + i / 7.f, 1.f);
-                const Vec2 drop = P(pump->Position() + Vec2{.5f, .4f}, 35 * (1 - fall));
+                const Vec2 drop = P(pump->Position() + Vec2{0, 1.75f}, 18 + 29 * (1 - fall));
                 canvas.Line(drop, drop + Vec2{0, 5 * zoom}, Teal.Fade(.9f), 2 * zoom);
             }
         }
         else if (recovery.stage == RecoveryStage::Repairing)
         {
             const float width = 64 * zoom;
-            canvas.Rect(foot.x - width / 2, foot.y - 61 * zoom, width, 5 * zoom, Ink);
-            canvas.Rect(foot.x - width / 2, foot.y - 61 * zoom,
+            canvas.Rect(label.x - width / 2, label.y + 17 * zoom, width, 5 * zoom, Ink);
+            canvas.Rect(label.x - width / 2, label.y + 17 * zoom,
                         width * Clamp(recovery.interactionTime / 10, 0, 1), 5 * zoom, Gold);
         }
     }
     const auto& garden = world.planet.garden;
-    const auto* bed = world.scene.Find(garden.bed);
+    const auto* bed = world.scene.Find<Prop>(garden.bed);
     if (bed && bed->IsVisible() && InView(*bed))
     {
         const bool growing = garden.stage == GardenStage::Complete;
-        const Vec2 foot = P(bed->Position());
-        CenterText(foot.x, foot.y - 73 * zoom, growing ? L"정원 재배대 · 가동 중"
-                                                     : L"정원 재배대 · 교체 부품 필요",
-                   12, growing ? Teal : Gold);
+        const Vec2 label = P(bed->Position(), bed->h + 42);
+        CenterText(label.x, label.y,
+                   growing ? L"정원 관개 시설 · 가동 중" : L"정원 관개 시설 · 교체 부품 필요", 12,
+                   growing ? Teal : Gold);
         if (growing)
         {
-            for (int i = 0; i < 5; ++i)
+            const float trays[] = {-1.74f, -.60f, .60f, 1.74f};
+            for (int i = 0; i < 4; ++i)
             {
-                const Vec2 stem = P(bed->Position() + Vec2{-.4f + i * .2f, 0}, 22);
+                const Vec2 stem = P(bed->Position() + Vec2{trays[i], 1.10f}, 35);
                 const Vec2 leaf = stem + Vec2{std::sin(world.time * 2 + i) * 2, -22 * zoom};
                 canvas.Line(stem, leaf, Teal, 2 * zoom);
                 canvas.Ellipse(leaf, 5 * zoom, 3 * zoom, Color(0xa8c98c));
@@ -1027,10 +1030,20 @@ void Game::WorldScene()
         }
         else if (garden.stage == GardenStage::Installing)
         {
-            canvas.Rect(foot.x - 32 * zoom, foot.y - 54 * zoom, 64 * zoom, 5 * zoom, Ink);
-            canvas.Rect(foot.x - 32 * zoom, foot.y - 54 * zoom,
+            canvas.Rect(label.x - 32 * zoom, label.y + 17 * zoom, 64 * zoom, 5 * zoom, Ink);
+            canvas.Rect(label.x - 32 * zoom, label.y + 17 * zoom,
                         64 * zoom * Clamp(garden.workTime / 8, 0, 1), 5 * zoom, Teal);
         }
+    }
+    const auto& harbor = world.planet.harbor;
+    const auto* terminal = world.scene.Find<Prop>(harbor.terminal);
+    if (terminal && terminal->IsVisible() && InView(*terminal))
+    {
+        const Vec2 label = P(terminal->Position(), terminal->h + 49);
+        CenterText(label.x, label.y,
+                   harbor.complete ? L"흑항 화물 전송소 · 정비소 운영 중"
+                                   : L"흑항 화물 전송소 · 복구 대기",
+                   12, harbor.complete ? Teal : Gold);
     }
     const auto* parts = world.scene.Find(garden.parts);
     if (parts && parts->IsVisible() && InView(*parts))

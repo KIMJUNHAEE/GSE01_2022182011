@@ -396,7 +396,7 @@ namespace
                 "Offscreen NPC cooperation failed to reach the repair site");
         GameWorld assisted = world;
         assisted.SetPlayerPosition(assisted.scene.Find(assisted.planet.recovery.pump)->Position() +
-                                   Vec2{.9f, 0});
+                                   Vec2{-2, PlanetRules::FacilityFrontOffset});
         assisted.Update(0);
         Require(assisted.nearby == assisted.planet.recovery.pump,
                 "Repair assistance selected the wrong interaction target");
@@ -463,8 +463,10 @@ namespace
                 "Manual garden delivery did not produce a lasting village benefit");
         const auto historySize = garden.history.size();
         const auto experience = manual.stats.experience;
-        manual.SetPlayerPosition(manual.scene.Find(garden.bed)->Position() + Vec2{0, 1});
+        manual.SetPlayerPosition(manual.scene.Find(garden.bed)->Position() +
+                                 Vec2{0, PlanetRules::FacilityFrontOffset});
         manual.Update(0);
+        Require(manual.nearby == garden.bed, "Garden facility cannot be reached from outside");
         manual.Interact();
         Require(garden.history.size() == historySize && manual.stats.experience == experience,
                 "Repeated garden interaction granted a second completion reward");
@@ -668,6 +670,19 @@ namespace
             const auto* prop = world.scene.Find<Prop>(facility.first);
             Require(prop && prop->modelBinding == facility.second,
                     "A recovery facility is using a generic decoration mesh");
+            for (const auto& entry : world.planet.homes)
+            {
+                if (entry.second.village != world.VillageAt(prop->Position()))
+                {
+                    continue;
+                }
+                const auto* home = world.scene.Find<Prop>(entry.first);
+                Require(prop->Width() >= 2 * home->Width() && prop->Depth() >= 2 * home->Depth(),
+                        "Quest facility must be at least twice as wide and deep as a home");
+            }
+            const auto entrance = prop->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
+            Require(world.Walkable(entrance) && !world.Walkable(prop->Position()),
+                    "Quest facility collision obstructed the service yard");
         }
     }
 
@@ -1303,7 +1318,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
                 "Perk click did not choose the perk or leaked a shot");
         w.planet.harbor.complete = true;
         w.stats.scrap = 30;
-        w.SetPlayerPosition(w.scene.Find(w.planet.harbor.terminal)->Position() + Vec2{0, 1.2f});
+        w.SetPlayerPosition(w.scene.Find(w.planet.harbor.terminal)->Position() +
+                            Vec2{0, PlanetRules::FacilityFrontOffset});
         game.Key('e', true);
         Require(w.view == View::Shop, "Workshop interaction did not open the shop");
         Capture(game, width, height, output / "17-workshop.bmp");
@@ -1363,7 +1379,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         w.stats.perks = {true, true, true};
         for (int village = 0; village < PlanetRules::VillageCount; ++village)
         {
-            w.SetPlayerPosition(w.rooms[village] + Vec2{0, -4});
+            w.SetPlayerPosition(w.rooms[village] +
+                                Vec2{0, village >= 1 && village <= 3 ? 2.f : -4.f});
             w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
             game.SnapCamera();
             game.Tick(0);

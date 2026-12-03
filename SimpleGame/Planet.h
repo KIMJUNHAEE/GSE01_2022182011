@@ -10,6 +10,10 @@ namespace PlanetRules
     constexpr int MinimumResidents = 24;
     constexpr int HomesPerVillage = 36;
     constexpr int VillageRadius = 17;
+    constexpr float FacilityCenterY = 5.5f;
+    constexpr float FacilityWidth = 4.9f;
+    constexpr float FacilityDepth = 4.2f;
+    constexpr float FacilityFrontOffset = FacilityDepth * .5f + .65f;
     constexpr float TravelSeconds = 30.f;
     constexpr float ReportInterval = 20.f;
     constexpr float NewsLifetime = 240.f;

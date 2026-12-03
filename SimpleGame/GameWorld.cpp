@@ -265,10 +265,11 @@ void GameWorld::UpdateNearby()
     ActorId ship = InvalidActor;
     for (const auto& p : scene.Actors<Prop>())
     {
+        const bool facility = p.Id() == planet.recovery.pump || p.Id() == planet.garden.bed ||
+                              p.Id() == planet.harbor.terminal;
         if (p.kind != PropKind::Citizen && p.kind != PropKind::Relay &&
             p.kind != PropKind::Memory && p.kind != PropKind::Core && p.kind != PropKind::Ship &&
-            p.Id() != planet.recovery.pump && p.Id() != planet.garden.parts &&
-            p.Id() != planet.garden.bed && p.Id() != planet.harbor.terminal &&
+            !facility && p.Id() != planet.garden.parts &&
             planet.homes.find(p.Id()) == planet.homes.end())
         {
             continue;
@@ -277,7 +278,14 @@ void GameWorld::UpdateNearby()
         {
             continue;
         }
-        float d = Distance(PlayerPosition(), p.Position());
+        Vec2 delta = PlayerPosition() - p.Position();
+        if (facility)
+        {
+            // Measure from the wall so the facility can be used from outside.
+            delta = {(std::max)(0.f, std::abs(delta.x) - p.Width() * .5f),
+                     (std::max)(0.f, std::abs(delta.y) - p.Depth() * .5f)};
+        }
+        const float d = Distance(delta, {});
         if (p.kind == PropKind::Ship)
         {
             if (d < 2.7f)
@@ -289,9 +297,8 @@ void GameWorld::UpdateNearby()
         int priority = p.kind == PropKind::Citizen                       ? 1
                        : planet.homes.find(p.Id()) != planet.homes.end() ? 0
                                                                          : 2;
-        if (p.Id() == planet.recovery.pump || IsRecoveryParticipant(p.Id()) ||
-            IsGardenParticipant(p.Id()) || p.Id() == planet.garden.bed ||
-            IsHarborParticipant(p.Id()) || p.Id() == planet.harbor.terminal)
+        if (facility || IsRecoveryParticipant(p.Id()) || IsGardenParticipant(p.Id()) ||
+            IsHarborParticipant(p.Id()))
         {
             priority = 3;
         }
@@ -305,7 +312,8 @@ void GameWorld::UpdateNearby()
         {
             priority = 4;
         }
-        if (d < 1.8f && (priority > bestPriority || (priority == bestPriority && d < best)))
+        const float reach = facility ? 1.25f : 1.8f;
+        if (d < reach && (priority > bestPriority || (priority == bestPriority && d < best)))
         {
             best = d;
             bestPriority = priority;

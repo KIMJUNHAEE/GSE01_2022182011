@@ -15,7 +15,8 @@ void GameWorld::GenerateHarbor()
         }
     }
     harbor.cargo = Spawn(Prop(PropKind::Crate, rooms[3] + Vec2{0, -6}, .8f, .8f, 35)).Id();
-    Prop terminal(PropKind::Crate, rooms[3] + Vec2{0, 5}, 1.2f, 1, 50);
+    Prop terminal(PropKind::Habitat, rooms[3] + Vec2{0, PlanetRules::FacilityCenterY},
+                  PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 151);
     terminal.modelBinding = "Facility.CargoTerminal";
     harbor.terminal = Spawn(terminal).Id();
     harbor.history.push_back(L"흑항 적재장을 몬스터가 점거했다. 레온이 보급 화물을 기다린다.");
@@ -48,7 +49,8 @@ void GameWorld::UpdateHarbor(float dt)
         }
         return;
     }
-    if (!ApproachResident(harbor.carrier, terminal->Position() + Vec2{0, 1.2f}, 3))
+    const Vec2 worksite = terminal->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
+    if (!ApproachResident(harbor.carrier, worksite, 3))
     {
         return;
     }

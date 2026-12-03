@@ -314,7 +314,8 @@ void GameWorld::GenerateRecovery()
             resident.name = L"정비공 테오";
         }
     }
-    Prop pump(PropKind::Crate, rooms[1] + Vec2{0, 5}, .8f, .8f, 46);
+    Prop pump(PropKind::Habitat, rooms[1] + Vec2{0, PlanetRules::FacilityCenterY},
+              PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 158);
     pump.modelBinding = "Facility.WaterPump";
     recovery.pump = Spawn(pump).Id();
     recovery.history.push_back(L"급수 장치가 멈췄다. 부품을 든 배달부가 경비 때문에 출발하지 못한다.");
@@ -373,7 +374,7 @@ void GameWorld::UpdateRecovery(float dt)
     }
     const Vec2 handover = recipient->Position() + Vec2{.85f, 0};
     const Vec2 briefing = recipient->Position() + Vec2{0, .85f};
-    const Vec2 worksite = pump->Position() + Vec2{0, 1};
+    const Vec2 worksite = pump->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
     switch (recovery.stage)
     {
         case RecoveryStage::WaitingForRoad:
@@ -558,7 +559,8 @@ void GameWorld::GenerateGarden()
     Prop parts(PropKind::Crate, {rooms[2].x + 6, (rooms[1].y + rooms[2].y) * .5f}, .7f, .7f, 30);
     parts.modelBinding = "Prop.Crate";
     garden.parts = Spawn(parts).Id();
-    Prop bed(PropKind::Crate, rooms[2] + Vec2{0, 5}, 1.2f, .7f, 38);
+    Prop bed(PropKind::Habitat, rooms[2] + Vec2{0, PlanetRules::FacilityCenterY},
+             PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 147);
     bed.modelBinding = "Facility.IrrigationBed";
     garden.bed = Spawn(bed).Id();
     garden.history.push_back(L"정원의 재배 설비가 멈췄다. 도로 옆 물자함에 교체 부품이 남아 있다.");
@@ -614,7 +616,7 @@ void GameWorld::UpdateGarden(float dt)
         garden.workTime = 0;
         return;
     }
-    const Vec2 worksite = bed->Position() + Vec2{0, 1};
+    const Vec2 worksite = bed->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
     const bool gardenerReady = ApproachResident(garden.gardener, worksite, 2);
     switch (garden.stage)
     {
@@ -635,8 +637,8 @@ void GameWorld::UpdateGarden(float dt)
             }
             break;
         case GardenStage::Returning:
-            if (ApproachResident(garden.courier, bed->Position() + Vec2{.85f, 1}, 2) &&
-                gardenerReady && Distance(courier->Position(), gardener->Position()) < 1.2f)
+            if (ApproachResident(garden.courier, worksite + Vec2{.85f, 0}, 2) && gardenerReady &&
+                Distance(courier->Position(), gardener->Position()) < 1.2f)
             {
                 garden.workTime += dt;
                 if (garden.workTime >= 3)
@@ -925,16 +927,17 @@ void GameWorld::UpdatePlanet(float dt)
         else
         {
             Vec2 destination = rooms[resident.village] + Vec2{0, 1};
-            if (resident.village == 1 && planet.recovery.stage == RecoveryStage::Complete)
+            const bool visitingFacility =
+                (resident.village == 1 && planet.recovery.stage == RecoveryStage::Complete) ||
+                (resident.village == 2 && planet.garden.stage == GardenStage::Complete);
+            if (visitingFacility)
             {
-                destination = rooms[1] + Vec2{float(int(resident.actor % 3) - 1), 7};
+                destination = rooms[resident.village] +
+                              Vec2{float(int(resident.actor % 3) - 1),
+                                   PlanetRules::FacilityCenterY + PlanetRules::FacilityFrontOffset};
             }
-            if (resident.village == 2 && planet.garden.stage == GardenStage::Complete)
-            {
-                destination = rooms[2] + Vec2{float(int(resident.actor % 3) - 1), 7};
-            }
-            BeginResidentRoute(resident, destination,
-                               ResidentActivity::Strolling, resident.village);
+            BeginResidentRoute(resident, destination, ResidentActivity::Strolling,
+                               resident.village);
         }
     }
     UpdateRecovery(dt);

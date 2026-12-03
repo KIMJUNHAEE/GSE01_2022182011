@@ -33,13 +33,13 @@ namespace
         {1, PropKind::Habitat, {-5.5f, -5.5f}, 2, 2, 120, "Village.Residential.WaterTower", true},
         {1, PropKind::Habitat, {5.5f, -5.5f}, 2.8f, 2, 85, "Village.Residential.Clinic", true},
         {1, PropKind::Habitat, {0, 11}, 3, 2.2f, 95, "Village.Residential.CommunityHall", true},
-        {1, PropKind::Crate, {-2, 5.5f}, 1.35f, .49f, 45, "Environment.Bench", false},
-        {1, PropKind::Tree, {2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
+        {1, PropKind::Crate, {-2, 9.5f}, 1.35f, .49f, 45, "Environment.Bench", false},
+        {1, PropKind::Tree, {2, 9.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
         {2, PropKind::Habitat, {-5.5f, -5.5f}, 3, 2.2f, 90, "Village.Garden.Greenhouse", true},
-        {2, PropKind::Habitat, {5.5f, 5.5f}, 2.6f, 2, 100, "Village.Garden.SeedBank", true},
+        {2, PropKind::Habitat, {10.5f, 5.5f}, 2.6f, 2, 100, "Village.Garden.SeedBank", true},
         {2, PropKind::Habitat, {0, -11}, 2.1f, 2, 130, "Village.Garden.IrrigationMill", true},
-        {2, PropKind::Tree, {-2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
-        {2, PropKind::Tree, {2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
+        {2, PropKind::Tree, {-2, 9.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
+        {2, PropKind::Tree, {2, 9.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
         {3, PropKind::Habitat, {5.5f, -5.5f}, 3, 2.1f, 95, "Village.Harbor.Warehouse", true},
         {3, PropKind::Habitat, {-5.5f, -5.5f}, 3.2f, 2.1f, 120, "Village.Harbor.CargoCrane", true},
         {3, PropKind::Habitat, {0, 11}, 3.2f, 2.2f, 80, "Village.Harbor.TradeExchange", true},
@@ -255,6 +255,11 @@ void GameWorld::GenerateVillagers()
                 const int column = number % 6;
                 const int style = (column + row * 2 + village) % 3;
                 Vec2 position = rooms[village] + Vec2{x, y} + HomeOffset(village, row, column);
+                // Open up a service yard and keep both alleys beside the facility usable.
+                if (village >= 1 && village <= 3 && std::abs(x) == 3 && (y == 3 || y == 8))
+                {
+                    position.x = rooms[village].x + std::copysign(4.45f, x);
+                }
                 const float widths[] = {2.2f, 2, 2.4f};
                 const float depths[] = {1.8f, 2, 1.7f};
                 Prop building(PropKind::Habitat, position, widths[style], depths[style],

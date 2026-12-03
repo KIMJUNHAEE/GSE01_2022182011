@@ -2717,73 +2717,73 @@
       "asset_id": "SM_ELY_VLG_Facility_WaterPump",
       "mesh_name": "SM_ELY_VLG_Facility_WaterPump",
       "file": "Meshes/ELY/Villages/SM_ELY_VLG_Facility_WaterPump.glb",
-      "vertices": 164,
-      "triangles": 288,
+      "vertices": 484,
+      "triangles": 844,
       "bounds_blender": [
         [
-          -1.9,
-          -1.6,
+          -2.45,
+          -2.1,
           0.0
         ],
         [
-          1.9,
-          1.6,
-          2.5399999618530273
+          2.45,
+          2.1,
+          3.755
         ]
       ],
       "materials": [
         "Village_VertexColor"
       ],
       "category": "ENV_ELY",
-      "label_ko": "WaterPump"
+      "label_ko": "제7 주거구역 공동 급수·전력소"
     },
     {
       "asset_id": "SM_ELY_VLG_Facility_IrrigationBed",
       "mesh_name": "SM_ELY_VLG_Facility_IrrigationBed",
       "file": "Meshes/ELY/Villages/SM_ELY_VLG_Facility_IrrigationBed.glb",
-      "vertices": 196,
-      "triangles": 308,
+      "vertices": 638,
+      "triangles": 1032,
       "bounds_blender": [
         [
-          -1.9,
-          -1.6,
+          -2.45,
+          -2.1,
           0.0
         ],
         [
-          1.9,
-          1.6,
-          1.7
+          2.45,
+          2.1,
+          3.293327808380127
         ]
       ],
       "materials": [
         "Village_VertexColor"
       ],
       "category": "ENV_ELY",
-      "label_ko": "IrrigationBed"
+      "label_ko": "정원 마을 관개·수경 재배 시설"
     },
     {
       "asset_id": "SM_ELY_VLG_Facility_CargoTerminal",
       "mesh_name": "SM_ELY_VLG_Facility_CargoTerminal",
       "file": "Meshes/ELY/Villages/SM_ELY_VLG_Facility_CargoTerminal.glb",
-      "vertices": 120,
-      "triangles": 196,
+      "vertices": 352,
+      "triangles": 568,
       "bounds_blender": [
         [
-          -1.9,
-          -1.6,
+          -2.45,
+          -2.1,
           0.0
         ],
         [
-          1.9,
-          1.6,
-          2.4899999999999998
+          2.45,
+          2.1,
+          3.44
         ]
       ],
       "materials": [
         "Village_VertexColor"
       ],
       "category": "ENV_ELY",
-      "label_ko": "CargoTerminal"
+      "label_ko": "흑항 화물 전송·정비 거점"
     }
   ],
   "compatibility": {

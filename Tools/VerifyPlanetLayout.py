@@ -19,6 +19,10 @@ def constant(name):
     return int(re.search(rf"constexpr int {name} = (\d+)", RULES)[1])
 
 
+def facility_size(name):
+    return float(re.search(rf"constexpr float {name} = ([\d.]+)", RULES)[1])
+
+
 def verify(seed, extreme=None):
     rng = random.Random(seed)
     jitter = lambda: extreme if extreme is not None else rng.randrange(-2, 3)
@@ -48,8 +52,11 @@ def verify(seed, extreme=None):
                 dx, dy = offsets[village]
                 style = (column + row*2 + village) % 3
                 width, depth = [2.2, 2, 2.4][style], [1.8, 2, 1.7][style]
-                obstacles.append((vx + sx + dx, vy + sy + dy, width, depth))
-                entrances.append((vx + sx + dx, vy + sy + dy + 1.5))
+                home_x = vx + sx + dx
+                if 1 <= village <= 3 and abs(sx) == 3 and sy in (3, 8):
+                    home_x = vx + math.copysign(4.45, sx)
+                obstacles.append((home_x, vy + sy + dy, width, depth))
+                entrances.append((home_x, vy + sy + dy + 1.5))
         # Read the real authored scenery rows, so added buildings are included in reachability checks.
         number = r"(-?(?:\d+(?:\.\d*)?|\.\d+))f?"
         rows = re.findall(
@@ -66,10 +73,17 @@ def verify(seed, extreme=None):
     obstacles.append((centers[0][0]-7, centers[0][1]+.5, 3, 2.5))
     obstacles.append((centers[4][0] - 2, centers[4][1] + 1.5, .8, .8))
     # Actual quest facilities are obstacles as well as interaction targets.
-    for village, width, depth in ((1, .8, .8), (2, 1.2, .7), (3, 1.2, 1)):
-        obstacles.append((centers[village][0], centers[village][1]+5, width, depth))
+    facility_y = facility_size("FacilityCenterY")
+    facility_width = facility_size("FacilityWidth")
+    facility_depth = facility_size("FacilityDepth")
+    for vx, vy in centers[1:4]:
+        obstacles.append((vx, vy + facility_y, facility_width, facility_depth))
+        entrances.extend((vx + dx, vy + facility_y + facility_depth / 2 + .65)
+                         for dx in (0, .85))
     for vx, vy in centers[1:4]:
         obstacles.append((vx + 1.5, vy - 1.5, .55, .55))
+    obstacles.append((centers[3][0], centers[3][1] - 6, .8, .8))
+    obstacles.append((centers[2][0] + 6, (centers[1][1] + centers[2][1]) * .5, .7, .7))
     buckets = {}
     for obstacle in obstacles:
         x, y, w, d = obstacle
@@ -112,7 +126,6 @@ def verify(seed, extreme=None):
                      (centers[4][0]-2, centers[4][1]+1.5, 1.8)]
     for vx, vy in centers[1:4]:
         interactables.extend(((vx+1.5, vy-1.5, 1.8), (vx-2, vy-2, 1.8)))
-        interactables.append((vx, vy+5, 1.8))
     for px, py, reach in interactables:
         assert any((x, y) in visited and math.dist((px, py), (x, y)) < reach
                    for x in range(round(px)-3, round(px)+4)

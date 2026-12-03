@@ -185,6 +185,11 @@ def main():
         assert len(primitives) == 1 and "COLOR_0" in primitives[0]["attributes"]
         assert 0 < row["triangles"] < 1500
         assert abs(row["bounds_blender"][0][2]) < .00001
+        if "_Facility_" in row["asset_id"]:
+            positions = glb.accessor(primitives[0]["attributes"]["POSITION"])
+            width, depth = (max(p[axis] for p in positions) - min(p[axis] for p in positions)
+                            for axis in (0, 2))
+            assert width >= 4.8 and depth >= 4.0, f"Quest facility is undersized: {row['asset_id']}"
     for key in ("Prop.Lamp", "Prop.Relay", "NPC.Story", "NPC.Captain"):
         assert not bindings[key].get("fit_footprint", False), f"Narrow collision boxes shrink {key}"
     assert all(row["loop"] == (row["clip_id"] in {"Idle", "Walk", "Run"}) for row in clips)

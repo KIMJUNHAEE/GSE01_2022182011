@@ -6,6 +6,7 @@ The saved blend is an editable catalogue; only the selected mesh is exported per
 """
 import json
 import math
+import re
 from pathlib import Path
 
 import bpy
@@ -17,6 +18,9 @@ DEST = ART / "Meshes/ELY/Villages"
 SOURCE = ART / "Source"
 DEST.mkdir(parents=True, exist_ok=True)
 SOURCE.mkdir(parents=True, exist_ok=True)
+RULES = (ROOT / "SimpleGame/Planet.h").read_text(encoding="utf-8")
+FACILITY_WIDTH = float(re.search(r"FacilityWidth = ([\d.]+)", RULES)[1])
+FACILITY_DEPTH = float(re.search(r"FacilityDepth = ([\d.]+)", RULES)[1])
 
 PALETTES = [
     ("Nomad", "노마드 착륙장", "D8DDE0", "D98849", "374A59", "99DDE5"),
@@ -72,13 +76,13 @@ class Mesh:
                      for i in range(sides))
         self.poly(points, faces, color)
 
-    def beam(self, a, b, radius=.06, color=2):
+    def beam(self, a, b, radius=.06, color=2, sides=6):
         a, b = Vector(a), Vector(b)
-        self.cylinder((a + b) / 2, radius, (b - a).length, color, sides=6, axis=b - a)
+        self.cylinder((a + b) / 2, radius, (b - a).length, color, sides=sides, axis=b - a)
 
-    def roof(self, z, w=3.8, d=3.1, rise=.8, color=1):
-        self.poly([(-w/2, -d/2, z), (w/2, -d/2, z), (0, -d/2, z+rise),
-                   (-w/2, d/2, z), (w/2, d/2, z), (0, d/2, z+rise)],
+    def roof(self, z, w=3.8, d=3.1, rise=.8, color=1, y=0):
+        self.poly([(-w/2, y-d/2, z), (w/2, y-d/2, z), (0, y-d/2, z+rise),
+                   (-w/2, y+d/2, z), (w/2, y+d/2, z), (0, y+d/2, z+rise)],
                   [(0, 2, 1), (3, 4, 5), (0, 1, 4, 3), (0, 3, 5, 2), (1, 2, 5, 4)], color)
 
     def arch(self, z, w=3.8, d=3.2, rise=1.5, color=1):
@@ -348,28 +352,72 @@ def civic(m, village, variant):
             m.cylinder((0, 0, 2.9), .25, .8, 3, top=.1, sides=6)
 
 
-def facility(m, index):
-    m.base()
-    if index == 0:
-        m.tank(-.7, .2, 1.35, .75, 1.9)
-        m.box((.9, .25, .95), (1.2, 1.8, 1.3), 2)
-        m.box((.9, -.69, 1.15), (.8, .06, .45), 3)
-        m.beam((-.7, -.7, 1), (.9, -.7, 1), .15, 1)
-        m.cylinder((.2, -.85, 1), .32, .08, 1, sides=12, axis=(0, 1, 0))
-    elif index == 1:
-        m.crops(-.85, 0)
-        m.crops(.85, 0)
-        m.beam((-1.5, .9, .7), (1.5, .9, .7), .085, 2)
-        m.box((0, 1.05, 1), (.55, .5, 1.4), 2)
-        m.box((0, .77, 1.35), (.4, .07, .35), 3)
-    else:
-        m.box((-.7, .2, 1.3), (1.4, 2, 2), 2)
-        m.box((-.7, -.85, 1.6), (.9, .08, .65), 3)
-        m.box((.9, .1, .75), (1.4, 2, .4), 0)
-        for y in (-.6, -.15, .3, .75):
-            m.cylinder((.9, y, 1.02), .12, 1.3, 2, sides=8, axis=(1, 0, 0))
-        m.box((.9, .25, 1.3), (.9, .9, .5), 1)
-        m.box((-.7, .2, 2.4), (1.7, 2.2, .18), 1)
+def water_station(m):# Twin tanks, pump house, front work console and a small power conversion cabinet.
+    m.box((0, .66, 1.48), (1.55, 2.42, 2.42), 0)
+    m.box((0, .65, 2.75), (1.86, 2.56, .22), 1)
+    m.box((0, -.57, 1.34), (1.15, .10, 1.8), 4)
+    m.box((0, -.65, 2.39), (.93, .08, .24), 3)
+    for x in (-1.61, 1.61):
+        m.beam((x, .71, .29), (x, .71, .49), .70, 2)
+        m.beam((x, .71, .49), (x, .71, 2.74), .67, 0, 16)
+        m.beam((x, .71, 2.74), (x, .71, 2.93), .60, 2)
+        for z in (.72, 1.78, 2.48):
+            m.beam((x, .71, z), (x, .71, z+.12), .70, 1, 16)
+        m.beam((x, .72, 2.85), (x, .72, 3.40), .16, 2)
+        m.beam((x, .15, 1.05), (x, -1.43, 1.05), .12, 1)
+        m.beam((x, -1.43, 1.05), (0, -1.43, 1.05), .12, 1)
+    m.beam((0, -1.55, 1.05), (0, -1.81, 1.05), .30, 3)
+    m.box((-.95, -1.39, .67), (.65, .78, .75), 2)
+    m.box((.95, -1.39, .67), (.72, .82, .75), 2)
+    for x in (-.95, .95):
+        m.box((x, -1.81, .83), (.43, .06, .22), 3)
+    m.box((.58, 1.40, 3.07), (.61, .69, .51), 2)
+    m.box((.58, 1.40, 3.54), (.39, .46, .43), 1)
+
+
+def irrigation_center(m):
+    # Tall glazed seedling house and four tray runs with an exposed irrigation manifold.
+    m.box((0, 1.0, 1.05), (4.30, 1.88, 1.54), 3)
+    m.roof(1.84, 4.34, 1.88, 1.41, 3, y=1.0)
+    for y in (.08, .70, 1.32, 1.94):
+        for x in (-2.17, 2.17):
+            m.beam((x, y, .28), (x, y, 1.81), .047, 0, 6)
+            m.beam((x, y, 1.81), (0, y, 3.25), .052, 0, 6)
+    m.box((0, .036, 1.11), (.82, .13, 1.58), 4)
+    m.box((0, -.039, 1.48), (.59, .05, .47), 3)
+    for x in (-1.74, -.60, .60, 1.74):
+        m.box((x, -.84, .48), (.98, 1.43, .38), 0)
+        m.box((x, -.84, .70), (.86, 1.32, .10), 5)
+        for dx in (-.21, .21):
+            for y in (-1.28, -.85, -.42):
+                m.beam((x+dx, y, .73), (x+dx, y, .91), .10, 1, 5)
+        m.beam((x, -.95, .49), (x, -1.74, .49), .055, 1, 8)
+    m.beam((-1.86, -1.74, .49), (1.86, -1.74, .49), .075, 1, 8)
+    m.box((0, -1.48, .73), (.47, .55, .89), 2)
+    m.box((0, -1.78, .92), (.31, .065, .30), 3)
+
+
+def cargo_hub(m):
+    # Repair bay and open freight transfer line beneath the same gantry.
+    m.box((-1.30, .65, 1.54), (1.90, 2.50, 2.52), 2)
+    m.box((-1.30, -.65, 1.42), (1.51, .10, 2), 4)
+    for z in (.63, 1.03, 1.43, 1.83, 2.23):
+        m.box((-1.30, -.72, z), (1.39, .06, .052), 0)
+    for x in (-2.15, -.45, 2.16):
+        for y in (-1.62, 1.62):
+            m.box((x, y, 1.64), (.24, .25, 2.72), 1)
+    m.box((0, .04, 3.14), (4.72, 3.64, .28), 1)
+    m.box((0, .04, 3.36), (4.36, 3.32, .16), 2)
+    m.box((1.0, .06, .57), (1.76, 3.57, .55), 0)
+    for y in (-1.58, -1.18, -.78, -.38, .02, .42, .82, 1.22, 1.62):
+        m.beam((.29, y, .89), (1.71, y, .89), .11, 2, 8)
+    m.box((1.00, .69, 1.24), (1.17, .87, .56), 5)
+    m.box((1.00, .70, 2.78), (.54, .70, .43), 2)
+    m.beam((1, .7, 1.67), (1, .7, 2.60), .055, 4, 8)
+    m.box((1.00, .70, 1.67), (1.27, .49, .15), 1)
+    m.box((-.90, -1.46, .72), (1.02, .58, .85), 2)
+    m.box((-.86, -1.77, .98), (.68, .08, .24), 3)
+    m.box((-.86, -1.44, 1.24), (.81, .47, .19), 0)
 
 
 HOME_NAMES = [
@@ -421,12 +469,18 @@ def main():
                 # Explicit per-house selection in C++ avoids position hash clusters.
                 for variant, asset_id in enumerate(ids):
                     bindings["bindings"][f"Village.{theme}.Home{variant}"] = {"assets": [asset_id], "fit_footprint": True}
-    for index, name in enumerate(["WaterPump", "IrrigationBed", "CargoTerminal"]):
+    facilities = [
+        ("WaterPump", "제7 주거구역 공동 급수·전력소", water_station),
+        ("IrrigationBed", "정원 마을 관개·수경 재배 시설", irrigation_center),
+        ("CargoTerminal", "흑항 화물 전송·정비 거점", cargo_hub),
+    ]
+    for index, (name, label, build) in enumerate(facilities):
         mesh = Mesh(PALETTES[index+1][2:])
-        facility(mesh, index)
+        mesh.base(FACILITY_WIDTH, FACILITY_DEPTH)
+        build(mesh)
         asset_id = f"SM_ELY_VLG_Facility_{name}"
         record = export(mesh, asset_id, material, index*9, 38)
-        record.update(category="ENV_ELY", label_ko=name)
+        record.update(category="ENV_ELY", label_ko=label)
         records.append(record)
         bindings["bindings"][f"Facility.{name}"] = {"assets": [asset_id], "fit_footprint": True}
     ids = {row["asset_id"] for row in records}
@@ -465,6 +519,9 @@ def export(mesh, asset_id, material, x, y):
     bounds = [[min(v[i] for v in mesh.vertices) for i in range(3)],
               [max(v[i] for v in mesh.vertices) for i in range(3)]]
     assert abs(bounds[0][2]) < .00001, (asset_id, bounds)
+    if "_Facility_" in asset_id:
+        for axis, extent in enumerate((FACILITY_WIDTH, FACILITY_DEPTH)):
+            assert abs(max(abs(row[axis]) for row in bounds) - extent / 2) < .00001
     bpy.ops.export_scene.gltf(filepath=str(DEST / f"{asset_id}.glb"), export_format="GLB",
                               use_selection=True, export_yup=True, export_animations=False,
                               export_cameras=False, export_lights=False)
