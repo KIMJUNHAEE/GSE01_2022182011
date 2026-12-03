@@ -14,8 +14,11 @@ void GameWorld::GenerateHarbor()
             entry.second.name = L"보급관 레온";
         }
     }
-    harbor.cargo = Spawn(Prop(PropKind::Crate, rooms[Projects::HarborVillage] + Vec2{0, -6}, .8f, .8f, 35)).Id();
-    Prop terminal(PropKind::Habitat, rooms[Projects::HarborVillage] + Vec2{0, PlanetRules::FacilityCenterY},
+    harbor.cargo =
+        Spawn(Prop(PropKind::Crate, rooms[Projects::HarborVillage] + Vec2{0, -6}, .8f, .8f, 35))
+            .Id();
+    Prop terminal(PropKind::Habitat,
+                  rooms[Projects::HarborVillage] + Vec2{0, PlanetRules::FacilityCenterY},
                   PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 151);
     terminal.modelBinding = "Facility.CargoTerminal";
     harbor.terminal = Spawn(terminal).Id();
@@ -40,7 +43,8 @@ void GameWorld::UpdateHarbor(float dt)
     }
     if (!harbor.collected)
     {
-        if (ApproachResident(harbor.carrier, cargo->Position() + Vec2{0, 1}, Projects::HarborVillage))
+        if (ApproachResident(harbor.carrier, cargo->Position() + Vec2{0, 1},
+                             Projects::HarborVillage))
         {
             harbor.collected = true;
             scene.Find(harbor.cargo)->SetActive(false);
@@ -99,7 +103,7 @@ bool GameWorld::FacilityReady(int index) const
     }
     return index == Projects::Water    ? planet.recovery.stage == RecoveryStage::Complete
            : index == Projects::Garden ? planet.garden.stage == GardenStage::Complete
-                        : planet.harbor.complete;
+                                       : planet.harbor.complete;
 }
 
 bool GameWorld::ChapterCleared() const

@@ -413,7 +413,8 @@ namespace
         }
         Require(world.planet.recovery.stage == RecoveryStage::Complete &&
                     assisted.planet.recovery.stage == RecoveryStage::Complete &&
-                    !world.planet.recovery.playerHelped && world.planet.villages[1].prosperity == 74,
+                    !world.planet.recovery.playerHelped &&
+                    world.planet.villages[1].prosperity == 74,
                 "Autonomous or assisted recovery failed to permanently improve the village");
         const auto historySize = world.planet.recovery.history.size();
         const int experience = world.stats.experience, level = world.stats.level;
@@ -448,9 +449,11 @@ namespace
                 "Garden installation happened before the player delivered the part");
         manual.SetPlayerPosition(manual.scene.Find(garden.gardener)->Position() + Vec2{.9f, 0});
         manual.Update(0);
-        Require(manual.nearby == garden.gardener, "Garden delivery did not prioritize its recipient");
+        Require(manual.nearby == garden.gardener,
+                "Garden delivery did not prioritize its recipient");
         manual.Interact();
-        Require(garden.stage == GardenStage::Installing, "Player could not deliver the garden part");
+        Require(garden.stage == GardenStage::Installing,
+                "Player could not deliver the garden part");
         manual.view = View::Map;
         manual.Update(20);
         Require(garden.workTime == 0, "Garden installation continued while the map was paused");
@@ -495,7 +498,8 @@ namespace
             {
                 sawMeeting = true;
                 Require(GameWorld::Distance(autonomous.scene.Find(project.courier)->Position(),
-                                            autonomous.scene.Find(project.gardener)->Position()) < 1.2f,
+                                            autonomous.scene.Find(project.gardener)->Position()) <
+                            1.2f,
                         "Garden part transfer occurred without a real NPC meeting");
             }
         }
@@ -662,10 +666,10 @@ namespace
             }
             Require(landmarks == 3, "Village-specific landmark placement is incomplete");
         }
-        for (const auto& facility : {
-                 std::make_pair(world.planet.recovery.pump, "Facility.WaterPump"),
-                 std::make_pair(world.planet.garden.bed, "Facility.IrrigationBed"),
-                 std::make_pair(world.planet.harbor.terminal, "Facility.CargoTerminal")})
+        for (const auto& facility :
+             {std::make_pair(world.planet.recovery.pump, "Facility.WaterPump"),
+              std::make_pair(world.planet.garden.bed, "Facility.IrrigationBed"),
+              std::make_pair(world.planet.harbor.terminal, "Facility.CargoTerminal")})
         {
             const auto* prop = world.scene.Find<Prop>(facility.first);
             Require(prop && prop->modelBinding == facility.second,
@@ -930,8 +934,10 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         VerifyChapterMechanics();
         report << "PASS actual repair gates, workshop, supplies, perks, dash, survival and "
                   "checkpoint\n";
-        report << "PASS garden manual/autonomous delivery, pickup arbitration, pause and completion\n";
-        report << "PASS autonomous NPC handover, repair, pause, player assistance and lasting results\n";
+        report
+            << "PASS garden manual/autonomous delivery, pickup arbitration, pause and completion\n";
+        report << "PASS autonomous NPC handover, repair, pause, player assistance and lasting "
+                  "results\n";
         report
             << "PASS five villages, 150 residents, home ownership, delayed letters and migration\n";
         VerifyActorWorld();
@@ -1054,7 +1060,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.world = GameWorld(42);
         auto& w = game.world;
         VerifyVillageArchitecture(w);
-        report << "PASS 5 architectural themes, 15 balanced home types, 15 landmarks, 3 facilities\n";
+        report
+            << "PASS 5 architectural themes, 15 balanced home types, 15 landmarks, 3 facilities\n";
         game.SnapCamera();
         game.ClearInput();
         game.Tick(0);
@@ -1083,10 +1090,11 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
             }
         }
         Require(scenery[0] + scenery[1] + scenery[2] >= 1800 &&
-                    std::all_of(scenery.begin(), scenery.end(), [](int count)
-                    {
-                        return count > 200;
-                    }),
+                    std::all_of(scenery.begin(), scenery.end(),
+                                [](int count)
+                                {
+                                    return count > 200;
+                                }),
                 "Map generation did not populate the denser mix of scenery");
         const size_t modelCount = w.scene.Actors<ModelActor>().size();
         Require(modelCount >= 331, "Completed world models are not enabled by default");
@@ -1124,7 +1132,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         const auto& heroPose = *hero->parts.front().pose;
         auto plays = [&](const char* clip)
         {
-            return heroPose.ClipIndex() >= 0 && heroPose.Asset().clips[heroPose.ClipIndex()].name == clip;
+            return heroPose.ClipIndex() >= 0 &&
+                   heroPose.Asset().clips[heroPose.ClipIndex()].name == clip;
         };
         Require(plays("Idle"), "The 3D protagonist did not start idle");
         game.Key('d', true);
@@ -1223,7 +1232,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
                             "A village had no safe arrival with its original enemies");
                     for (const auto& enemy : guarded.scene.Actors<Enemy>())
                     {
-                        Require(GameWorld::Distance(guarded.PlayerPosition(), enemy.Position()) >= 3,
+                        Require(GameWorld::Distance(guarded.PlayerPosition(), enemy.Position()) >=
+                                    3,
                                 "Fast travel landed near an active enemy");
                     }
                 }
@@ -1249,7 +1259,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
                             GameWorld::Distance(w.PlayerPosition(), w.CaptainPosition()) < 1.5f &&
                             w.Walkable(w.PlayerPosition()) && w.Walkable(w.CaptainPosition(), .15f),
                         "Map click failed to bring the player and companion to the chosen village");
-                report << "PASS guarded relay, visited-only travel, all villages and safe map click\n";
+                report
+                    << "PASS guarded relay, visited-only travel, all villages and safe map click\n";
             }
         }
         Require(w.phase == ChapterPhase::Warning && w.RestoredCount() == 3,
@@ -1361,7 +1372,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         {
             w.Update(.1f);
         }
-        Require(w.planet.garden.stage == GardenStage::Complete, "Garden preview failed to complete");
+        Require(w.planet.garden.stage == GardenStage::Complete,
+                "Garden preview failed to complete");
         w.SetPlayerPosition(w.rooms[2] + Vec2{0, 3});
         w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
         game.SnapCamera();

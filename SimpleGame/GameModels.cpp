@@ -301,8 +301,8 @@ void Game::UpdateModelBindings()
             bind(prop, key, story ? 0 : courier ? couriers++ : residents++, 0, 0, true);
             continue;
         }
-        const char* names[] = {"Habitat", "Archive", "Tree", "Crate", "Lamp", "Relay",
-                               "Core", "Ship", "Citizen", "Memory", "Rock", "GroundCover"};
+        const char* names[] = {"Habitat", "Archive", "Tree",    "Crate",  "Lamp", "Relay",
+                               "Core",    "Ship",    "Citizen", "Memory", "Rock", "GroundCover"};
         const auto key = prop.modelBinding.empty() ? "Prop." + std::string(names[(int)prop.kind])
                                                    : prop.modelBinding;
         const auto position = prop.Position();
@@ -362,9 +362,10 @@ void Game::Draw(const ModelActor& actor)
             const auto& asset = *actor.parts.front().asset;
             const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
             const Vec2 foot = P(actor.Position()), player = P(world.PlayerPosition(), 35);
-            const float halfWidth = tree ? (asset.maximum.x - asset.minimum.x +
-                                            asset.maximum.z - asset.minimum.z) * actor.scale * 21
-                                         : (prop->Width() + prop->Depth()) * 23;
+            const float halfWidth =
+                tree ? (asset.maximum.x - asset.minimum.x + asset.maximum.z - asset.minimum.z) *
+                           actor.scale * 21
+                     : (prop->Width() + prop->Depth()) * 23;
             if (std::abs(player.x - foot.x) < halfWidth * zoom &&
                 player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
             {

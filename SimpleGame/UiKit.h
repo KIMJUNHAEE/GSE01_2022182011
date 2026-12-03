@@ -11,14 +11,14 @@
 //   Info   = 도움·탐지·알림,          Xp     = 성장(레벨·경험치)
 namespace Ui
 {
-    const Color Ink(0x0b0e14);       // panel base
-    const Color Surface(0x151b25);   // modal body
-    const Color Raised(0x232c3a);    // cards, empty bars
-    const Color Hover(0x2f3b4d);     // hovered card
-    const Color Text(0xf5f2ea);      // primary text
-    const Color Sub(0xaab1bd);       // secondary text
-    const Color Dim(0x6c7482);       // tertiary text, disabled
-    const Color Accent(0xffc857);    // objective, primary action
+    const Color Ink(0x0b0e14);     // panel base
+    const Color Surface(0x151b25); // modal body
+    const Color Raised(0x232c3a);  // cards, empty bars
+    const Color Hover(0x2f3b4d);   // hovered card
+    const Color Text(0xf5f2ea);    // primary text
+    const Color Sub(0xaab1bd);     // secondary text
+    const Color Dim(0x6c7482);     // tertiary text, disabled
+    const Color Accent(0xffc857);  // objective, primary action
     const Color Health(0x4ade80);
     const Color Danger(0xff5d5d);
     const Color Info(0x5cc8ff);
@@ -53,8 +53,8 @@ namespace Ui
         c.Rect(x + r, y, w - 2 * r, h, color);
         c.Rect(x, y + r, r, h - 2 * r, color);
         c.Rect(x + w - r, y + r, r, h - 2 * r, color);
-        const Vec2 centers[4] = {{x + r, y + r}, {x + w - r, y + r}, {x + w - r, y + h - r},
-                                 {x + r, y + h - r}};
+        const Vec2 centers[4] = {
+            {x + r, y + r}, {x + w - r, y + r}, {x + w - r, y + h - r}, {x + r, y + h - r}};
         const float start[4] = {Pi, Pi * 1.5f, 0, Pi * .5f};
         constexpr int Steps = 5;
         for (int i = 0; i < 4; ++i)
@@ -90,8 +90,7 @@ namespace Ui
 
     inline void Diamond(Canvas& c, Vec2 p, float size, Color color)
     {
-        c.Quad(p + Vec2{0, -size}, p + Vec2{size, 0}, p + Vec2{0, size}, p + Vec2{-size, 0},
-               color);
+        c.Quad(p + Vec2{0, -size}, p + Vec2{size, 0}, p + Vec2{0, size}, p + Vec2{-size, 0}, color);
     }
 
     inline float KeyWidth(Canvas& c, const std::wstring& key, int size = 12)
@@ -148,8 +147,8 @@ namespace Ui
         }
     }
 
-    inline void Center(Canvas& c, float x, float y, const std::wstring& text, int size,
-                       Color color, bool bold = false)
+    inline void Center(Canvas& c, float x, float y, const std::wstring& text, int size, Color color,
+                       bool bold = false)
     {
         c.Text(x - c.Measure(text, size, bold) * .5f, y, text, size, color, bold);
     }

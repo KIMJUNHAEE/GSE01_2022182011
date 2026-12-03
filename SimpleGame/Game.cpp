@@ -34,8 +34,8 @@ namespace
         }
     };
 
-    MapLayout LayoutMap(const std::vector<District>& districts, float x, float y, float w,
-                        float h, float margin)
+    MapLayout LayoutMap(const std::vector<District>& districts, float x, float y, float w, float h,
+                        float margin)
     {
         Vec2 minimum = {1e9f, 1e9f}, maximum = {-1e9f, -1e9f};
         for (const auto& district : districts)
@@ -158,16 +158,16 @@ void Game::Tick(float dt)
             recovery.stage == RecoveryStage::BriefingEngineer ||
             recovery.stage == RecoveryStage::Repairing)
         {
-            const ActorId worker = recovery.stage == RecoveryStage::HandingOver
-                                       ? recovery.courier : recovery.engineer;
-            const ActorId target = recovery.stage == RecoveryStage::Repairing
-                                       ? recovery.pump : recovery.recipient;
+            const ActorId worker =
+                recovery.stage == RecoveryStage::HandingOver ? recovery.courier : recovery.engineer;
+            const ActorId target =
+                recovery.stage == RecoveryStage::Repairing ? recovery.pump : recovery.recipient;
             const auto* subject = world.scene.Find(worker);
             const auto* partner = world.scene.Find(target);
             if (subject && partner)
             {
-                for (const auto& pair : {std::make_pair(worker, target),
-                                         std::make_pair(target, worker)})
+                for (const auto& pair :
+                     {std::make_pair(worker, target), std::make_pair(target, worker)})
                 {
                     const auto attachment = modelAttachments.find(pair.first);
                     if (attachment != modelAttachments.end() && pair.first != recovery.pump)
@@ -833,8 +833,8 @@ void Game::DrawProp(const Prop& o)
     {
         Box(o.Position(), o.Width(), o.Depth(), 0, o.h * .7f, Color(0x737e75), Color(0x515e59),
             Color(0x374743));
-        Box(o.Position(), o.Width() * .62f, o.Depth() * .65f, o.h * .7f, o.h * .3f,
-            Color(0x889187), Color(0x636f67), Color(0x48554e));
+        Box(o.Position(), o.Width() * .62f, o.Depth() * .65f, o.h * .7f, o.h * .3f, Color(0x889187),
+            Color(0x636f67), Color(0x48554e));
     }
     else if (o.kind == PropKind::GroundCover)
     {
@@ -1028,8 +1028,8 @@ void Game::WorldScene()
     if (parts && parts->IsVisible() && InView(*parts))
     {
         Marker(P(parts->Position(), 55), Teal, 5 * zoom);
-        CenterText(P(parts->Position()).x, P(parts->Position(), 81).y,
-                   L"정원 교체 부품 · E 회수", 12, Teal);
+        CenterText(P(parts->Position()).x, P(parts->Position(), 81).y, L"정원 교체 부품 · E 회수",
+                   12, Teal);
     }
     DrawAimGuide();
 }
@@ -1038,18 +1038,21 @@ void Game::Map(float x, float y, float w, float h, bool full)
 {
     // Same marker language as the HUD: amber = 할 일, green = 완료, red = 위험, blue = 동료.
     const auto layout = LayoutMap(world.districts, x, y, w, h, full ? 28.f : 7.f);
-    auto point = [&](Vec2 grid) { return layout.Point(grid); };
+    auto point = [&](Vec2 grid)
+    {
+        return layout.Point(grid);
+    };
     const bool travel = full && world.CanFastTravel();
     const int hovered = travel && mouseInside ? world.VillageAt(layout.GridAt(mouse)) : -1;
     for (const auto& district : world.districts)
     {
         const int tile = district.kind;
-        Color color(tile == 6   ? 0x1f2a26   // wilderness
-                    : tile == 5 ? 0x3a4250   // roads
-                    : tile == 0 ? 0x2c3a52   // landing site
-                    : tile == 3 ? 0x4a3b45   // harbor
-                    : tile == 2 ? 0x2f4a3c   // garden
-                                : 0x34404f,  // settlements
+        Color color(tile == 6   ? 0x1f2a26  // wilderness
+                    : tile == 5 ? 0x3a4250  // roads
+                    : tile == 0 ? 0x2c3a52  // landing site
+                    : tile == 3 ? 0x4a3b45  // harbor
+                    : tile == 2 ? 0x2f4a3c  // garden
+                                : 0x34404f, // settlements
                     .95f);
         if (district.kind == hovered && world.HasVisitedVillage(hovered))
         {

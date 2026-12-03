@@ -350,8 +350,7 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
         const char* state = enemy.windup > 0 ? "telegraphing"
                             : GameWorld::Distance(enemy.Position(), enemy.home) > .3f ? "moving"
                                                                                       : "idle";
-        Object mob =
-            Entity(world, enemy, name, "mob", state);
+        Object mob = Entity(world, enemy, name, "mob", state);
         mob.Num("health", enemy.health);
         mob.Num("maxHealth", enemy.maxHealth);
         mob.Num("camp", enemy.camp);
@@ -405,8 +404,7 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
             knownReports += report.revision != 0;
         }
         village.Num("knownVillages", knownReports);
-        village.Raw("relayRestored",
-                    projectVillage ? (relay ? "true" : "false") : "null");
+        village.Raw("relayRestored", projectVillage ? (relay ? "true" : "false") : "null");
         bool located = false;
         for (const auto& district : world.districts)
         {

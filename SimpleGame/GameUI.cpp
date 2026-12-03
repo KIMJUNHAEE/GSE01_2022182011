@@ -85,8 +85,8 @@ namespace
         {
             const float ratio = Clamp01(slot.cooldown / slot.duration);
             RoundRect(c, x, y, S, S * ratio, 12, Color(0x000000, .5f));
-            Center(c, center.x, TextTop(center.y, 20), std::to_wstring((int)std::ceil(slot.cooldown)),
-                   20, Text, true);
+            Center(c, center.x, TextTop(center.y, 20),
+                   std::to_wstring((int)std::ceil(slot.cooldown)), 20, Text, true);
         }
         if (slot.count >= 0)
         {
@@ -206,8 +206,9 @@ void Game::HUD()
                           : selected        ? Accent.Fade(.55f)
                                             : Raised);
             }
-            canvas.Text(x + pad + 64 + 3 * 34.f + 6, cy, std::to_wstring(world.RestoredCount()) +
-                        L" / 3", 11, world.RestoredCount() == 3 ? Health : Sub, true);
+            canvas.Text(x + pad + 64 + 3 * 34.f + 6, cy,
+                        std::to_wstring(world.RestoredCount()) + L" / 3", 11,
+                        world.RestoredCount() == 3 ? Health : Sub, true);
         }
     }
 
@@ -251,7 +252,8 @@ void Game::HUD()
                 Vec2 d = target - screen;
                 d = d * (1 / GameWorld::Distance(d, {}));
                 const Vec2 tip = screen + d * 22, side = {-d.y, d.x};
-                canvas.Triangle(tip, screen + d * 14 + side * 5, screen + d * 14 - side * 5, Accent);
+                canvas.Triangle(tip, screen + d * 14 + side * 5, screen + d * 14 - side * 5,
+                                Accent);
             }
         }
     }
@@ -265,7 +267,8 @@ void Game::HUD()
         const float tx = x + 86, barW = w - 86 - 18;
         canvas.Text(tx, y + 12, L"리브", 16, Text, true);
         Tag(canvas, tx + canvas.Measure(L"리브", 16, true) + 10, y + 13,
-            stats.level >= PlayerStats::MaxLevel ? L"Lv.MAX" : L"Lv." + std::to_wstring(stats.level),
+            stats.level >= PlayerStats::MaxLevel ? L"Lv.MAX"
+                                                 : L"Lv." + std::to_wstring(stats.level),
             Xp);
         const Color hpColor = hpRatio < .3f ? Danger : hpRatio < .6f ? Accent : Health;
         Right(canvas, tx + barW, y + 14,
@@ -307,8 +310,8 @@ void Game::HUD()
     }
 
     // ── 첫 안내 문구: 처음 잠깐, 생존전 시작 직후에만 ────────────────────
-    const bool showTutorial = world.time < 45 ||
-                              (world.phase == ChapterPhase::Survival && world.survivalRemaining > 165);
+    const bool showTutorial =
+        world.time < 45 || (world.phase == ChapterPhase::Survival && world.survivalRemaining > 165);
     if (exploring && showTutorial)
     {
         const auto tip = world.TutorialText();
@@ -420,7 +423,8 @@ void Game::Journal()
         Hint(canvas, lx + lw - tw, ly - 4, L"TAB", L"전환", 10);
     }
     ly += 26;
-    ly += Lines(canvas, lx, ly, Wrap(canvas, world.ProjectText(), lw, 16, true), 16, Text, 24, true);
+    ly +=
+        Lines(canvas, lx, ly, Wrap(canvas, world.ProjectText(), lw, 16, true), 16, Text, 24, true);
     ly += 6;
     ly += Lines(canvas, lx, ly, Wrap(canvas, world.ProjectHint(), lw, 13), 13, Sub, 21);
     const auto& history = world.ProjectHistory();
@@ -454,8 +458,8 @@ void Game::Journal()
         {L"치명타", std::to_wstring((int)(stats.CriticalChance() * 100)) + L"%"},
         {L"사거리", std::to_wstring((int)stats.Range())},
         {L"무기 강화", L"+" + std::to_wstring(stats.weaponTier)},
-        {L"처치 / 습득", std::to_wstring(world.kills) + L" / " +
-                             std::to_wstring(world.itemsCollected)},
+        {L"처치 / 습득",
+         std::to_wstring(world.kills) + L" / " + std::to_wstring(world.itemsCollected)},
     };
     for (int i = 0; i < 8; ++i)
     {
@@ -485,8 +489,8 @@ void Game::Journal()
     }
     ry += 46;
 
-    canvas.Text(rx, ry, L"기억의 잔향  " + std::to_wstring(world.MemoryCount()) + L" / 3", 12, Accent,
-                true);
+    canvas.Text(rx, ry, L"기억의 잔향  " + std::to_wstring(world.MemoryCount()) + L" / 3", 12,
+                Accent, true);
     ry += 28;
     const wchar_t* notes[] = {L"항해 기록 — 이름을 잊어도, 내민 손은 누군가 기억한다.",
                               L"정원의 편지 — 기다리는 것도 내가 고른 일이다.",
@@ -502,7 +506,8 @@ void Game::Journal()
     }
 
     canvas.Text(x + 40, y + h - 34,
-                L"MAP SEED " + std::to_wstring(world.mapSeed) + L"  ·  성장은 탐사가 끝나면 저장되지 않습니다",
+                L"MAP SEED " + std::to_wstring(world.mapSeed) +
+                    L"  ·  성장은 탐사가 끝나면 저장되지 않습니다",
                 11, Dim);
 }
 
@@ -565,6 +570,7 @@ void Game::PauseMenu()
         const wchar_t *key, *label;
         bool primary;
     };
+
     const Row menu[] = {{L"ESC", L"계속하기", true},
                         {L"T", L"타이틀로 돌아가기", false},
                         {L"F11", L"전체화면 전환", false}};
@@ -582,18 +588,18 @@ void Game::PauseMenu()
     canvas.Text(x + 40, ry, L"조작법", 12, Info, true);
     ry += 30;
     const HintItem controls[] = {
-        {L"WASD", L"이동"},      {L"Shift", L"달리기"},  {L"좌클릭", L"사격"},
-        {L"Space", L"회피"},     {L"Q", L"공명 탐지"},   {L"E", L"상호작용"},
-        {L"H", L"비상 보급"},    {L"TAB", L"의뢰 전환"}, {L"M", L"지도"},
-        {L"J", L"일지"},         {L"휠", L"확대·축소"},  {L"ESC", L"일시정지"},
+        {L"WASD", L"이동"},   {L"Shift", L"달리기"}, {L"좌클릭", L"사격"},  {L"Space", L"회피"},
+        {L"Q", L"공명 탐지"}, {L"E", L"상호작용"},   {L"H", L"비상 보급"},  {L"TAB", L"의뢰 전환"},
+        {L"M", L"지도"},      {L"J", L"일지"},       {L"휠", L"확대·축소"}, {L"ESC", L"일시정지"},
     };
     for (int i = 0; i < 12; ++i)
     {
         Hint(canvas, x + 40 + (i % 2) * 250.f, ry + (i / 2) * 32.f, controls[i].key,
              controls[i].label, 11);
     }
-    Center(canvas, 720, y + h - 34, L"F7 에셋 다시 읽기  ·  F8 기존 그래픽과 비교  ·  지도·일지를 열면 시간이 멈춥니다",
-           11, Dim);
+    Center(canvas, 720, y + h - 34,
+           L"F7 에셋 다시 읽기  ·  F8 기존 그래픽과 비교  ·  지도·일지를 열면 시간이 멈춥니다", 11,
+           Dim);
 }
 
 void Game::Title()
@@ -624,14 +630,14 @@ void Game::Title()
     canvas.Text(ex + 8, TextTop(mid, 12), L"ENTER", 12, Accent, true);
 
     float hx = 108;
-    for (const auto& item : std::vector<HintItem>{{L"WASD", L"이동"}, {L"좌클릭", L"사격"},
-                                                  {L"Space", L"회피"}, {L"E", L"상호작용"}})
+    for (const auto& item : std::vector<HintItem>{
+             {L"WASD", L"이동"}, {L"좌클릭", L"사격"}, {L"Space", L"회피"}, {L"E", L"상호작용"}})
     {
         hx += Hint(canvas, hx, 690, item.key, item.label) + 22;
     }
     hx = 108;
-    for (const auto& item : std::vector<HintItem>{{L"M", L"지도"}, {L"J", L"일지"},
-                                                  {L"ESC", L"일시정지"}})
+    for (const auto& item :
+         std::vector<HintItem>{{L"M", L"지도"}, {L"J", L"일지"}, {L"ESC", L"일시정지"}})
     {
         hx += Hint(canvas, hx, 728, item.key, item.label) + 22;
     }
@@ -675,9 +681,9 @@ void Game::Defeat()
     Center(canvas, 720, y + 40, L"탐사 중단", 14, Danger, true);
     Center(canvas, 720, y + 72, L"여정은 아직 끝나지 않았다", 28, Text, true);
 
-    const std::wstring chips[] = {
-        L"Lv." + std::to_wstring(world.stats.level), L"처치 " + std::to_wstring(world.kills),
-        L"복구 " + std::to_wstring(world.RestoredCount()) + L" / 3"};
+    const std::wstring chips[] = {L"Lv." + std::to_wstring(world.stats.level),
+                                  L"처치 " + std::to_wstring(world.kills),
+                                  L"복구 " + std::to_wstring(world.RestoredCount()) + L" / 3"};
     float total = 0;
     for (const auto& chip : chips)
     {
@@ -691,14 +697,17 @@ void Game::Defeat()
 
     const bool survival =
         world.phase == ChapterPhase::Survival || world.phase == ChapterPhase::Warning;
+
     struct Row
     {
         std::wstring key, label, detail;
         bool primary;
     };
+
     const Row rows[] = {
         {L"R", survival ? L"생존전 재도전" : L"같은 지형에서 다시",
-         survival ? L"복구와 준비는 그대로, 생존전 진입 직전으로" : L"레벨과 아이템은 초기화됩니다", true},
+         survival ? L"복구와 준비는 그대로, 생존전 진입 직전으로" : L"레벨과 아이템은 초기화됩니다",
+         true},
         {L"N", L"새로운 지형으로 시작", L"랜덤 지형을 새로 만듭니다", false},
         {L"ESC", L"종료", L"", false},
     };

@@ -301,13 +301,13 @@ void GameWorld::UpdateNearby()
         {
             priority = 3;
         }
-        if (p.Id() == planet.recovery.pump &&
-            planet.recovery.stage == RecoveryStage::Repairing && !planet.recovery.playerHelped)
+        if (p.Id() == planet.recovery.pump && planet.recovery.stage == RecoveryStage::Repairing &&
+            !planet.recovery.playerHelped)
         {
             priority = 4;
         }
-        if (p.Id() == planet.garden.parts ||
-            (p.Id() == planet.garden.gardener && planet.garden.stage == GardenStage::PlayerCarrying))
+        if (p.Id() == planet.garden.parts || (p.Id() == planet.garden.gardener &&
+                                              planet.garden.stage == GardenStage::PlayerCarrying))
         {
             priority = 4;
         }
@@ -412,9 +412,9 @@ bool GameWorld::TravelToVillage(int village)
     };
     const Vec2 center = planet.villages[village].center;
     const Vec2 companionOffsets[] = {{-.65f, .65f}, {.65f, .65f}, {-.65f, -.65f}, {.65f, -.65f}};
-    for (const Vec2 offset : {Vec2{}, Vec2{-4, 0}, Vec2{0, 4}, Vec2{4, 0}, Vec2{0, -4},
-                              Vec2{-6, 0}, Vec2{0, 6}, Vec2{6, 0}, Vec2{0, -6},
-                              Vec2{-5, -5}, Vec2{-5, 5}, Vec2{5, -5}, Vec2{5, 5}})
+    for (const Vec2 offset :
+         {Vec2{}, Vec2{-4, 0}, Vec2{0, 4}, Vec2{4, 0}, Vec2{0, -4}, Vec2{-6, 0}, Vec2{0, 6},
+          Vec2{6, 0}, Vec2{0, -6}, Vec2{-5, -5}, Vec2{-5, 5}, Vec2{5, -5}, Vec2{5, 5}})
     {
         const Vec2 arrival = center + offset;
         if (!safe(arrival, .22f))
@@ -424,10 +424,10 @@ bool GameWorld::TravelToVillage(int village)
         if (bringCaptain)
         {
             const auto companion = std::find_if(
-                std::begin(companionOffsets), std::end(companionOffsets), [&](Vec2 step)
+                std::begin(companionOffsets), std::end(companionOffsets),
+                [&](Vec2 step)
                 {
-                    return safe(arrival + step, .15f) &&
-                           ClearPath(arrival, arrival + step, .15f);
+                    return safe(arrival + step, .15f) && ClearPath(arrival, arrival + step, .15f);
                 });
             if (companion == std::end(companionOffsets))
             {
@@ -495,8 +495,9 @@ void GameWorld::Interact()
         }
         else
         {
-            Notify(phase == ChapterPhase::Restoring ? HarborHint()
-                                                    : L"도약 충전이 시작되어 정비소 구매를 마감했습니다.");
+            Notify(phase == ChapterPhase::Restoring
+                       ? HarborHint()
+                       : L"도약 충전이 시작되어 정비소 구매를 마감했습니다.");
         }
         return;
     }
@@ -586,9 +587,9 @@ void GameWorld::Interact()
         {
             metResident = true;
             Say({{L"세라", L"루나가 가져온 부품으로 테오가 급수 장치를 고쳤어요. 주민들이 다시 "
-                              L"광장에 모이기 시작했어요."},
+                           L"광장에 모이기 시작했어요."},
                  {L"카엘", L"우리가 길을 열자 사람들이 다음 일을 이어 갔군. 다른 마을의 중계기도 "
-                              L"연결해 보자."}});
+                           L"연결해 보자."}});
         }
         else if (!metResident && !ChapterCleared())
         {
@@ -597,8 +598,8 @@ void GameWorld::Interact()
                   L"밖에서 온 사람이군요. 몬스터가 길을 점거하고 세 마을의 시설이 멈췄어요."},
                  {L"세라", L"관리자는 안전을 위해서래요. 하지만 돌아오지 않는 가족에게 안부조차 "
                            L"보낼 수 없죠."},
-                 {L"선장 · 카엘",
-                  L"길을 열고 시설을 복구하자. 주민들도 수리를 도울 거야. 마지막 가동 전에 보급을 준비해."},
+                 {L"선장 · 카엘", L"길을 열고 시설을 복구하자. 주민들도 수리를 도울 거야. 마지막 "
+                                  L"가동 전에 보급을 준비해."},
                  {L"리브",
                   L"제 과거는 기억나지 않아요. 그래도… 지금 누구를 돕고 싶은지는 알겠어요."}});
         }
@@ -610,8 +611,8 @@ void GameWorld::Interact()
         }
         else
         {
-            Say({{L"세라",
-                  L"주거구역 급수, 정원 재배, 흑항 보급 설비를 복구해 주세요. TAB으로 의뢰를 고를 수 있어요."},
+            Say({{L"세라", L"주거구역 급수, 정원 재배, 흑항 보급 설비를 복구해 주세요. TAB으로 "
+                           L"의뢰를 고를 수 있어요."},
                  {L"카엘", L"길을 잃으면 Q로 신호를 탐지해. 서두르지 않아도 돼. 같이 가자."}});
         }
     }
@@ -729,7 +730,7 @@ Vec2 GameWorld::Objective() const
     }
     return project == Projects::Harbor   ? HarborObjective()
            : project == Projects::Garden ? GardenObjective()
-                          : RecoveryObjective();
+                                         : RecoveryObjective();
 }
 
 std::wstring GameWorld::ObjectiveText() const
@@ -763,7 +764,7 @@ std::wstring GameWorld::ObjectiveText() const
     {
         return project == Projects::Water    ? L"주거구역의 몬스터를 처치하고 급수 시설 복구"
                : project == Projects::Garden ? L"정원의 몬스터를 처치하고 재배 설비 복구"
-                              : L"흑항의 몬스터를 처치하고 보급 설비 복구";
+                                             : L"흑항의 몬스터를 처치하고 보급 설비 복구";
     }
     return ProjectText();
 }
@@ -795,7 +796,7 @@ std::wstring GameWorld::NearbyText() const
     if (p.Id() == planet.garden.bed || p.Id() == planet.garden.gardener)
     {
         return planet.garden.stage == GardenStage::PlayerCarrying ? L"미라에게 교체 부품 전달"
-                                                                 : L"정원 재배 설비 상태 확인";
+                                                                  : L"정원 재배 설비 상태 확인";
     }
     if (p.Id() == planet.recovery.pump)
     {

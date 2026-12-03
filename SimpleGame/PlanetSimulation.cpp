@@ -47,10 +47,11 @@ void GameWorld::RefreshVillageNews()
     for (int i = 0; i < PlanetRules::VillageCount; ++i)
     {
         auto& village = planet.villages[i];
-        village.safety =
-            std::clamp(safety[i] - threats[i] * 7.f, 0.f, 100.f);
-        village.prosperity = prosperity[i] + (Projects::IsProjectVillage(i) && restored[Projects::OfVillage(i)] ? 5.f : 0.f) +
-                             (i == 1 && planet.recovery.stage == RecoveryStage::Complete ? 12.f : 0.f);
+        village.safety = std::clamp(safety[i] - threats[i] * 7.f, 0.f, 100.f);
+        village.prosperity =
+            prosperity[i] +
+            (Projects::IsProjectVillage(i) && restored[Projects::OfVillage(i)] ? 5.f : 0.f) +
+            (i == 1 && planet.recovery.stage == RecoveryStage::Complete ? 12.f : 0.f);
         if (i == 2 && planet.garden.stage == GardenStage::Complete)
         {
             village.prosperity += 15;
@@ -314,11 +315,13 @@ void GameWorld::GenerateRecovery()
             resident.name = L"정비공 테오";
         }
     }
-    Prop pump(PropKind::Habitat, rooms[Projects::WaterVillage] + Vec2{0, PlanetRules::FacilityCenterY},
+    Prop pump(PropKind::Habitat,
+              rooms[Projects::WaterVillage] + Vec2{0, PlanetRules::FacilityCenterY},
               PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 158);
     pump.modelBinding = "Facility.WaterPump";
     recovery.pump = Spawn(pump).Id();
-    recovery.history.push_back(L"급수 장치가 멈췄다. 부품을 든 배달부가 경비 때문에 출발하지 못한다.");
+    recovery.history.push_back(
+        L"급수 장치가 멈췄다. 부품을 든 배달부가 경비 때문에 출발하지 못한다.");
 }
 
 bool GameWorld::IsRecoveryParticipant(ActorId actor) const
@@ -394,7 +397,8 @@ void GameWorld::UpdateRecovery(float dt)
         case RecoveryStage::HandingOver:
             if (Distance(courier->Position(), handover) > .2f)
             {
-                SetRecoveryStage(RecoveryStage::Delivering, L"배달부가 수신 주민을 다시 찾고 있다.");
+                SetRecoveryStage(RecoveryStage::Delivering,
+                                 L"배달부가 수신 주민을 다시 찾고 있다.");
                 break;
             }
             recovery.interactionTime += dt;
@@ -419,15 +423,17 @@ void GameWorld::UpdateRecovery(float dt)
             recovery.interactionTime += dt;
             if (recovery.interactionTime >= 3)
             {
-                SetRecoveryStage(RecoveryStage::GoingToPump,
-                                 L"부품을 받은 테오가 급수 장치로 향한다. 따라가 수리를 도울 수 있다.");
+                SetRecoveryStage(
+                    RecoveryStage::GoingToPump,
+                    L"부품을 받은 테오가 급수 장치로 향한다. 따라가 수리를 도울 수 있다.");
             }
             break;
         case RecoveryStage::GoingToPump:
             if (ApproachResident(recovery.engineer, worksite, Projects::WaterVillage))
             {
-                SetRecoveryStage(RecoveryStage::Repairing,
-                                 L"테오가 급수 장치를 수리한다. 장치 앞에서 E로 작업을 도울 수 있다.");
+                SetRecoveryStage(
+                    RecoveryStage::Repairing,
+                    L"테오가 급수 장치를 수리한다. 장치 앞에서 E로 작업을 도울 수 있다.");
             }
             break;
         case RecoveryStage::Repairing:
@@ -439,8 +445,9 @@ void GameWorld::UpdateRecovery(float dt)
             recovery.interactionTime += dt;
             if (recovery.interactionTime >= 10)
             {
-                SetRecoveryStage(RecoveryStage::Complete,
-                                 L"급수 재개! 주민들이 공동 급수대로 돌아온다. 번영 +12 · 경험치 +80");
+                SetRecoveryStage(
+                    RecoveryStage::Complete,
+                    L"급수 재개! 주민들이 공동 급수대로 돌아온다. 번영 +12 · 경험치 +80");
             }
             break;
         default:
@@ -450,10 +457,14 @@ void GameWorld::UpdateRecovery(float dt)
 
 std::wstring GameWorld::RecoveryText() const
 {
-    const wchar_t* stages[] = {L"끊긴 편지 · 주거구역 경비 정리", L"끊긴 편지 · 배달부 이동 중",
-                              L"끊긴 편지 · 편지와 부품 인계", L"급수 복구 · 정비공 호출",
-                              L"급수 복구 · 주민과 정비공의 만남", L"급수 복구 · 현장으로 이동",
-                              L"급수 복구 · 작업 중", L"급수 복구 완료 · 주민들의 일상 재개"};
+    const wchar_t* stages[] = {L"끊긴 편지 · 주거구역 경비 정리",
+                               L"끊긴 편지 · 배달부 이동 중",
+                               L"끊긴 편지 · 편지와 부품 인계",
+                               L"급수 복구 · 정비공 호출",
+                               L"급수 복구 · 주민과 정비공의 만남",
+                               L"급수 복구 · 현장으로 이동",
+                               L"급수 복구 · 작업 중",
+                               L"급수 복구 완료 · 주민들의 일상 재개"};
     return stages[(int)planet.recovery.stage];
 }
 
@@ -473,7 +484,7 @@ std::wstring GameWorld::RecoveryHint() const
             return L"테오가 광장의 급수 장치로 간다. 부품을 받은 뒤 수리를 시작한다.";
         case RecoveryStage::Repairing:
             return planet.recovery.playerHelped ? L"부품 조립을 도왔다. 테오가 마무리하는 중이다."
-                                               : L"E로 부품 조립을 도우면 수리가 빨라진다.";
+                                                : L"E로 부품 조립을 도우면 수리가 빨라진다.";
         default:
             return L"주거구역 번영 +12. 가동 중인 급수대와 달라진 주민의 소식을 확인하자.";
     }
@@ -486,7 +497,7 @@ Vec2 GameWorld::RecoveryObjective() const
     {
         return RelayPosition(0);
     }
-    const ActorId target = recovery.stage <= RecoveryStage::HandingOver ? recovery.courier
+    const ActorId target = recovery.stage <= RecoveryStage::HandingOver        ? recovery.courier
                            : recovery.stage <= RecoveryStage::BriefingEngineer ? recovery.engineer
                                                                                : recovery.pump;
     const auto* actor = scene.Find(target);
@@ -556,11 +567,14 @@ void GameWorld::GenerateGarden()
             resident.name = L"재배 담당 미라";
         }
     }
-    Prop parts(PropKind::Crate, {rooms[Projects::GardenVillage].x + 6,
-                                    (rooms[Projects::WaterVillage].y + rooms[Projects::GardenVillage].y) * .5f}, .7f, .7f, 30);
+    Prop parts(PropKind::Crate,
+               {rooms[Projects::GardenVillage].x + 6,
+                (rooms[Projects::WaterVillage].y + rooms[Projects::GardenVillage].y) * .5f},
+               .7f, .7f, 30);
     parts.modelBinding = "Prop.Crate";
     garden.parts = Spawn(parts).Id();
-    Prop bed(PropKind::Habitat, rooms[Projects::GardenVillage] + Vec2{0, PlanetRules::FacilityCenterY},
+    Prop bed(PropKind::Habitat,
+             rooms[Projects::GardenVillage] + Vec2{0, PlanetRules::FacilityCenterY},
              PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 147);
     bed.modelBinding = "Facility.IrrigationBed";
     garden.bed = Spawn(bed).Id();
@@ -611,8 +625,8 @@ void GameWorld::UpdateGarden(float dt)
     const auto* bed = scene.Find(garden.bed);
     const auto* gardener = scene.Find(garden.gardener);
     const auto* courier = scene.Find(garden.courier);
-    if (!parts || !bed || !gardener || !courier || !bed->IsActive() ||
-        !gardener->IsActive() || !courier->IsActive())
+    if (!parts || !bed || !gardener || !courier || !bed->IsActive() || !gardener->IsActive() ||
+        !courier->IsActive())
     {
         garden.workTime = 0;
         return;
@@ -630,7 +644,8 @@ void GameWorld::UpdateGarden(float dt)
             break;
         case GardenStage::Fetching:
             if (parts->IsActive() &&
-                ApproachResident(garden.courier, parts->Position() + Vec2{0, 1}, Projects::GardenVillage))
+                ApproachResident(garden.courier, parts->Position() + Vec2{0, 1},
+                                 Projects::GardenVillage))
             {
                 scene.Find(garden.parts)->SetActive(false);
                 SetGardenStage(GardenStage::Returning,
@@ -638,8 +653,9 @@ void GameWorld::UpdateGarden(float dt)
             }
             break;
         case GardenStage::Returning:
-            if (ApproachResident(garden.courier, worksite + Vec2{.85f, 0}, Projects::GardenVillage) && gardenerReady &&
-                Distance(courier->Position(), gardener->Position()) < 1.2f)
+            if (ApproachResident(garden.courier, worksite + Vec2{.85f, 0},
+                                 Projects::GardenVillage) &&
+                gardenerReady && Distance(courier->Position(), gardener->Position()) < 1.2f)
             {
                 garden.workTime += dt;
                 if (garden.workTime >= 3)
@@ -660,8 +676,9 @@ void GameWorld::UpdateGarden(float dt)
             }
             if (garden.workTime >= 8)
             {
-                SetGardenStage(GardenStage::Complete,
-                               L"정원 재배 재개! 주민들이 작업장으로 돌아온다. 번영 +15 · 경험치 +100");
+                SetGardenStage(
+                    GardenStage::Complete,
+                    L"정원 재배 재개! 주민들이 작업장으로 돌아온다. 번영 +15 · 경험치 +100");
             }
             break;
         default:
@@ -672,8 +689,8 @@ void GameWorld::UpdateGarden(float dt)
 bool GameWorld::InteractGarden(ActorId actor)
 {
     auto& garden = planet.garden;
-    if (actor == garden.parts && (garden.stage == GardenStage::WaitingForParts ||
-                                 garden.stage == GardenStage::Fetching))
+    if (actor == garden.parts &&
+        (garden.stage == GardenStage::WaitingForParts || garden.stage == GardenStage::Fetching))
     {
         garden.deliveredByPlayer = true;
         scene.Find(garden.parts)->SetActive(false);
@@ -693,7 +710,8 @@ bool GameWorld::InteractGarden(ActorId actor)
     if (garden.stage == GardenStage::PlayerCarrying)
     {
         const auto* gardener = scene.Find(garden.gardener);
-        if (gardener && gardener->IsActive() && Distance(PlayerPosition(), gardener->Position()) < 1.8f)
+        if (gardener && gardener->IsActive() &&
+            Distance(PlayerPosition(), gardener->Position()) < 1.8f)
         {
             SetGardenStage(GardenStage::Installing,
                            L"미라에게 교체 부품을 전달했다. 미라가 설비를 복구한다.");
@@ -713,9 +731,10 @@ bool GameWorld::InteractGarden(ActorId actor)
 
 std::wstring GameWorld::GardenText() const
 {
-    const wchar_t* stages[] = {L"멈춘 정원 · 교체 부품 회수", L"멈춘 정원 · 배달부의 부품 회수",
-                              L"멈춘 정원 · 미라에게 부품 전달", L"멈춘 정원 · 부품 운반 중",
-                              L"멈춘 정원 · 재배 설비 복구 중", L"정원 복구 완료 · 재배 작업 재개"};
+    const wchar_t* stages[] = {
+        L"멈춘 정원 · 교체 부품 회수",     L"멈춘 정원 · 배달부의 부품 회수",
+        L"멈춘 정원 · 미라에게 부품 전달", L"멈춘 정원 · 부품 운반 중",
+        L"멈춘 정원 · 재배 설비 복구 중",  L"정원 복구 완료 · 재배 작업 재개"};
     return stages[(int)planet.garden.stage];
 }
 
@@ -766,7 +785,7 @@ std::wstring GameWorld::ProjectText() const
     }
     return planet.selectedProject == Projects::Harbor   ? HarborText()
            : planet.selectedProject == Projects::Garden ? GardenText()
-                                         : RecoveryText();
+                                                        : RecoveryText();
 }
 
 std::wstring GameWorld::ProjectHint() const
@@ -777,14 +796,14 @@ std::wstring GameWorld::ProjectHint() const
     }
     return planet.selectedProject == Projects::Harbor   ? HarborHint()
            : planet.selectedProject == Projects::Garden ? GardenHint()
-                                         : RecoveryHint();
+                                                        : RecoveryHint();
 }
 
 const std::vector<std::wstring>& GameWorld::ProjectHistory() const
 {
     return planet.selectedProject == Projects::Harbor   ? planet.harbor.history
            : planet.selectedProject == Projects::Garden ? planet.garden.history
-                                         : planet.recovery.history;
+                                                        : planet.recovery.history;
 }
 
 void GameWorld::UpdatePlanet(float dt)

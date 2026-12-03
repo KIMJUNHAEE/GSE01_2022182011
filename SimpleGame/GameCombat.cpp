@@ -89,8 +89,8 @@ void Game::DrawEnemy(const Enemy& enemy)
     canvas.Ellipse(body, 2 * size * zoom, 2 * size * zoom, White);
     Vec2 hp = P(enemy.Position(), 62);
     canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom, 4 * zoom, Ink);
-    canvas.Rect(hp.x - 22 * zoom, hp.y,
-                44 * zoom * (std::max)(0.f, enemy.health / enemy.maxHealth), 4 * zoom, energy);
+    canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom * (std::max)(0.f, enemy.health / enemy.maxHealth),
+                4 * zoom, energy);
 }
 
 void Game::DrawEnemyWarning(const Enemy& enemy)

@@ -21,8 +21,8 @@ void Game::ChapterOverlay()
         RoundRect(canvas, x, y, w, 3, 1.5f, Danger.Fade(pulse));
         Center(canvas, 720, y + 12, L"추적 신호 감지", 13, Danger, true);
         Center(canvas, 720, y + 32,
-               L"추격 시작까지 " + std::to_wstring((int)std::ceil(world.warningRemaining)) + L"초", 24,
-               Text, true);
+               L"추격 시작까지 " + std::to_wstring((int)std::ceil(world.warningRemaining)) + L"초",
+               24, Text, true);
         return;
     }
     if (world.phase == ChapterPhase::Survival)
@@ -30,7 +30,8 @@ void Game::ChapterOverlay()
         const bool closing = world.survivalRemaining <= 30;
         Card(canvas, x, y, w, h, .9f, 14);
         Center(canvas, 720, y + 10, L"도약 충전까지 생존", 12, Sub, true);
-        Center(canvas, 720, y + 26, Clock(world.survivalRemaining), 28, closing ? Health : Text, true);
+        Center(canvas, 720, y + 26, Clock(world.survivalRemaining), 28, closing ? Health : Text,
+               true);
         Bar(canvas, x + 24, y + h - 14, w - 48, 6, 1 - world.survivalRemaining / 180,
             closing ? Health : Accent);
         return;
@@ -97,8 +98,8 @@ void Game::UpgradeMenu()
         const Color badge = blocked ? Dim : perks ? Xp : Accent;
         RoundRect(canvas, cx + 18, cy + 21, 44, 44, 10, badge);
         Center(canvas, cx + 40, TextTop(cy + 43, 20), std::to_wstring(i + 1), 20, Ink, true);
-        canvas.Text(cx + 80, cy + 16, perks ? perkNames[i] : shopNames[i], 18,
-                    blocked ? Sub : Text, true);
+        canvas.Text(cx + 80, cy + 16, perks ? perkNames[i] : shopNames[i], 18, blocked ? Sub : Text,
+                    true);
         canvas.Text(cx + 80, cy + 50, perks ? perkHints[i] : shopHints[i], 13, blocked ? Dim : Sub);
 
         // Right-side status: price, or why it can't be picked.

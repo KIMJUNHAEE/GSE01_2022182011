@@ -288,8 +288,8 @@ const ModelRenderer::GpuAsset& ModelRenderer::Upload(
             const int length = (int)texture.encoded.size();
             int width = 0, height = 0, channels = 0;
             if (!gpu.textures[i] ||
-                !stbi_info_from_memory(bytes, length, &width, &height, &channels) ||
-                width > 8192 || height > 8192)
+                !stbi_info_from_memory(bytes, length, &width, &height, &channels) || width > 8192 ||
+                height > 8192)
             {
                 throw std::runtime_error("Invalid model texture");
             }
@@ -337,7 +337,8 @@ const ModelRenderer::GpuAsset& ModelRenderer::Upload(
                                           offsetof(ModelVertex, weights),
                                           offsetof(ModelVertex, joints) + 4 * sizeof(uint32_t),
                                           offsetof(ModelVertex, weights) + 4 * sizeof(float),
-                                          offsetof(ModelVertex, uv0), offsetof(ModelVertex, uv1)};
+                                          offsetof(ModelVertex, uv0),
+                                          offsetof(ModelVertex, uv1)};
                 const GLint sizes[] = {3, 3, 4, 4, 4, 4, 4, 2, 2};
                 for (GLuint attribute = 0; attribute < std::size(sizes); ++attribute)
                 {
