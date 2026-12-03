@@ -213,11 +213,30 @@ void GameWorld::BuildFlow()
 
 Vec2 GameWorld::FlowTarget(Vec2 position) const
 {
-    return navigation.NextTarget(position, PlayerPosition(),
-                                 [this](Vec2 a, Vec2 b, float radius)
-                                 {
-                                     return ClearPath(a, b, radius);
-                                 });
+    // A long ray to a distant player is nearly always blocked and costs hundreds of collision
+    // tests; far enemies follow the flow field directly.
+    const bool near = Distance(position, PlayerPosition()) < 10;
+    return navigation.NextTarget(
+        position, PlayerPosition(),
+        [this](Vec2 a, Vec2 b, float radius)
+        {
+            return ClearPath(a, b, radius);
+        },
+        near);
+}
+
+Vec2 GameWorld::ChaseTarget(Enemy& enemy, float dt)
+{
+    // Close enemies re-plan every frame to stay tight on Liv. Others re-plan a few times a
+    // second (staggered per enemy) or as soon as they reach their current waypoint.
+    enemy.repathTimer -= dt;
+    const bool close = Distance(enemy.Position(), PlayerPosition()) < 3;
+    if (close || enemy.repathTimer <= 0 || Distance(enemy.Position(), enemy.waypoint) < .15f)
+    {
+        enemy.waypoint = FlowTarget(enemy.Position());
+        enemy.repathTimer = .16f + (enemy.Id() % 8) * .02f;
+    }
+    return enemy.waypoint;
 }
 
 void GameWorld::MoveActor(Actor& actor, Vec2 target, float speed, float dt)

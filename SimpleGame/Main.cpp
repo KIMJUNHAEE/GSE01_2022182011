@@ -477,6 +477,7 @@ int main(int argc, char** argv)
     AttachDebugConsole();
 #endif
     bool verify = false, startFullscreen = true, enableMonitor = true;
+    int msaaSamples = 4; // --msaa 0|2|4|8: anti-aliasing quality vs. GPU cost
     unsigned short monitorPort = 8765;
     std::filesystem::path output = std::filesystem::current_path() / "output/verification";
     for (int i = 1; i < argc; ++i)
@@ -493,6 +494,10 @@ int main(int argc, char** argv)
         else if (argument == "--no-vsync")
         {
             vsync = false;
+        }
+        else if (argument == "--msaa" && i + 1 < argc)
+        {
+            msaaSamples = std::clamp(std::atoi(argv[++i]), 0, 8);
         }
         else if (argument == "--no-monitor")
         {
@@ -544,7 +549,7 @@ int main(int argc, char** argv)
         glfwWindowHint(GLFW_STENCIL_BITS, 0);
         // 4x MSAA smooths HUD edges at any resolution. Verification reads pixels back, so it
         // keeps a plain single-sample framebuffer.
-        glfwWindowHint(GLFW_SAMPLES, verify ? 0 : 4);
+        glfwWindowHint(GLFW_SAMPLES, verify ? 0 : msaaSamples);
         glfwWindowHint(GLFW_VISIBLE, verify ? GLFW_FALSE : GLFW_TRUE);
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, verify ? GLFW_FALSE : GLFW_TRUE);
         GLFWmonitor* primary = glfwGetPrimaryMonitor();
@@ -588,7 +593,7 @@ int main(int argc, char** argv)
         UpdateMetrics();
         renderer = std::make_unique<Renderer>(1440, 900);
         renderer->SetOutputSize(metrics.framebufferWidth, metrics.framebufferHeight);
-        renderer->SetSceneSamples(verify ? 0 : 4);
+        renderer->SetSceneSamples(verify ? 0 : msaaSamples);
         if (!renderer->IsInitialized())
         {
             throw std::runtime_error("Renderer initialization failed");

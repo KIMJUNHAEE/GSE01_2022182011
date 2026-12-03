@@ -15,7 +15,8 @@ public:
     int Nearest(Vec2 position, const PathTest& path) const;
     bool Connected(Vec2 start, const PathTest& path) const;
     void BuildFlow(Vec2 target, const PathTest& path);
-    Vec2 NextTarget(Vec2 position, Vec2 target, const PathTest& path) const;
+    // tryDirect: test the straight line to the target first (skip it for far-away callers).
+    Vec2 NextTarget(Vec2 position, Vec2 target, const PathTest& path, bool tryDirect = true) const;
     std::vector<Vec2> FindPath(Vec2 from, Vec2 to, const PathTest& path) const;
     Vec2 Position(int index) const;
     bool IsOpen(int index) const;

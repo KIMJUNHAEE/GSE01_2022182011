@@ -217,8 +217,8 @@ void GameWorld::UpdateEnemies(float dt)
             }
             else if (distance >= 23)
             {
-                MoveActor(enemy, FlowTarget(enemy.Position()),
-                          enemy.pursuit ? enemy.pursuitSpeed : 80, dt);
+                MoveActor(enemy, ChaseTarget(enemy, dt), enemy.pursuit ? enemy.pursuitSpeed : 80,
+                          dt);
             }
         }
         else if (distance < 290 && ClearPath(enemy.Position(), PlayerPosition(), .04f))
@@ -231,8 +231,7 @@ void GameWorld::UpdateEnemies(float dt)
         }
         else
         {
-            MoveActor(enemy, FlowTarget(enemy.Position()), enemy.pursuit ? enemy.pursuitSpeed : 58,
-                      dt);
+            MoveActor(enemy, ChaseTarget(enemy, dt), enemy.pursuit ? enemy.pursuitSpeed : 58, dt);
         }
     }
 }

@@ -89,24 +89,32 @@ void NavigationGrid::Rebuild(const WalkTest& walk)
 
 int NavigationGrid::Nearest(Vec2 position, const PathTest& path) const
 {
+    // The closest open node with a clear path. Candidates are tested nearest-first, so the
+    // (expensive) path test usually runs once instead of for every cell in the 5x5 window.
     int cx = (int)std::round((position.x - origin.x) / step);
     int cy = (int)std::round((position.y - origin.y) / step);
-    int result = -1;
-    float best = 100000;
+    std::pair<float, int> candidates[25];
+    int count = 0;
     for (int y = (std::max)(0, cy - 2); y <= (std::min)(height - 1, cy + 2); ++y)
     {
         for (int x = (std::max)(0, cx - 2); x <= (std::min)(width - 1, cx + 2); ++x)
         {
-            int i = y * width + x;
-            float distance = Distance(position, Position(i));
-            if (IsOpen(i) && distance < best && path(position, Position(i), .22f))
+            const int i = y * width + x;
+            if (IsOpen(i))
             {
-                best = distance;
-                result = i;
+                candidates[count++] = {Distance(position, Position(i)), i};
             }
         }
     }
-    return result;
+    std::sort(candidates, candidates + count);
+    for (int i = 0; i < count; ++i)
+    {
+        if (path(position, Position(candidates[i].second), .22f))
+        {
+            return candidates[i].second;
+        }
+    }
+    return -1;
 }
 
 bool NavigationGrid::Connected(Vec2 start, const PathTest& path) const
@@ -176,9 +184,10 @@ void NavigationGrid::BuildFlow(Vec2 target, const PathTest& path)
     }
 }
 
-Vec2 NavigationGrid::NextTarget(Vec2 position, Vec2 target, const PathTest& path) const
+Vec2 NavigationGrid::NextTarget(Vec2 position, Vec2 target, const PathTest& path,
+                                bool tryDirect) const
 {
-    if (path(position, target, .22f))
+    if (tryDirect && path(position, target, .22f))
     {
         return target;
     }

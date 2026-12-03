@@ -297,7 +297,18 @@ function renderPerformance(world) {
     $("last-draw").textContent = "직전 프레임 " + world.performance.lastDrawCalls + " calls";
     $("actor-count").textContent = world.counts.npcs + " / " + world.counts.mobs;
     $("actor-total").textContent = "비활성 포함 " + world.counts.npcsIncludingInactive + " / " + world.counts.mobsIncludingInactive;
+    const p = world.performance;
+    // Frame budget for 60 FPS is 16.7 ms. A large swap wait means the GPU is the limit;
+    // large update/render times mean the CPU is.
+    // With vsync a fast frame also waits in swap, so only judge frames that miss the budget.
+    const bottleneck = p.frameMs === undefined || p.frameMs === null ? "—" :
+        p.frameMs <= 17.5 ? "여유 있음 (60fps 유지)" :
+        p.swapMs > (p.updateMs + p.renderMs) ? "GPU 쪽 (그리기 완료 대기)" : "CPU 쪽 (게임 계산·그리기 명령)";
     fillList("perf-dl", [
+        ["프레임 시간 (60fps = 16.7ms)", p.frameMs === undefined || p.frameMs === null ? "—" : fmt(p.frameMs, 1) + " ms",
+            p.frameMs > 17.5 ? "bad" : p.frameMs ? "ok" : ""],
+        ["게임 계산 / 그리기 명령 / GPU 대기", [p.updateMs, p.renderMs, p.swapMs].map((v) => fmt(v, 1)).join(" / ") + " ms"],
+        ["병목 추정", bottleneck],
         ["평균 인스턴스 / 드로우콜", fmt(world.performance.averageInstancesPerDraw, 1)],
         ["전체 액터", world.counts.actors],
         ["탄환 / 전리품", world.counts.projectiles + " / " + world.counts.loot],

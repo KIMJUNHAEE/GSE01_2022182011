@@ -49,6 +49,9 @@ public:
     int camp = 0;
     bool pursuit = false;
     float pursuitSpeed = 100;
+    // Cached path-finding waypoint, refreshed a few times a second (GameWorld::ChaseTarget).
+    Vec2 waypoint;
+    float repathTimer = 0;
 };
 
 class Projectile : public Actor

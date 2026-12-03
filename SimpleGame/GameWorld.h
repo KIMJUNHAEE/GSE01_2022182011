@@ -289,6 +289,7 @@ private:
     void Collect(const Loot& item);
     void MoveActor(Actor& actor, Vec2 target, float speed, float dt);
     Vec2 FlowTarget(Vec2 position) const;
+    Vec2 ChaseTarget(Enemy& enemy, float dt);
     int NearestNode(Vec2 position) const;
     bool CampClear(int camp) const;
 

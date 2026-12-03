@@ -105,6 +105,9 @@ def validate_snapshot(data):
             number(perf[key], f"performance.{key}", 0)
         elif perf["ready"] or key == "lastDrawCalls":
             raise ValueError(f"performance.{key} is missing")
+    for key in ("frameMs", "updateMs", "renderMs", "swapMs"):
+        if perf.get(key) is not None:
+            number(perf[key], f"performance.{key}", 0)
 
     villages = array(data.get("villages"), "villages", 100)
     village_ids = set()

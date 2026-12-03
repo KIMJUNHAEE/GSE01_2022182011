@@ -473,6 +473,12 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     performance.Num("lastDrawCalls", stats.lastDrawCalls);
     performance.Raw("averageInstancesPerDraw",
                     stats.ready ? Number(stats.averageInstancesPerDraw) : "null");
+    // Where a frame's time goes: game update, draw submission, and the wait in buffer swap
+    // (which grows when the GPU is the bottleneck).
+    performance.Raw("frameMs", stats.ready ? Number(stats.averageFrameMs) : "null");
+    performance.Raw("updateMs", stats.ready ? Number(stats.averageUpdateMs) : "null");
+    performance.Raw("renderMs", stats.ready ? Number(stats.averageRenderMs) : "null");
+    performance.Raw("swapMs", stats.ready ? Number(stats.averageSwapMs) : "null");
     counts.Num("npcs", activeNpcs);
     counts.Num("npcsIncludingInactive", totalNpcs);
     counts.Num("mobs", activeMobs);
