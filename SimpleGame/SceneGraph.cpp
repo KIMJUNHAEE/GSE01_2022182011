@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "SceneGraph.h"
+#include "ActorRenderer.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -10,6 +11,7 @@ SceneGraph::SceneGraph() : state(std::make_shared<SceneState>())
 SceneGraph::SceneGraph(const SceneGraph& other) : SceneGraph()
 {
     nextId = other.nextId;
+    structureRevision = other.structureRevision;
     state->navigationRevision = other.state->navigationRevision;
     for (const auto& entry : other.nodes)
     {
@@ -54,6 +56,7 @@ void SceneGraph::Attach(const std::shared_ptr<Actor>& actor, ActorId parent)
     actor->id = nextId++;
     actor->state = state;
     nodes.emplace(actor->id, actor);
+    ++structureRevision;
     types[typeid(*actor)].push_back(actor->id);
     if (parent != InvalidActor)
     {
@@ -114,6 +117,7 @@ bool SceneGraph::Reparent(ActorId child, ActorId parent, bool keepWorldPosition)
         actor->SetPosition(position);
     }
     actor->InvalidateNavigation();
+    ++structureRevision;
     return true;
 }
 
@@ -153,6 +157,7 @@ void SceneGraph::CollectDestroyed()
         if (it->second->IsPendingDestroy())
         {
             it = nodes.erase(it);
+            ++structureRevision;
         }
         else
         {
@@ -184,7 +189,7 @@ void SceneGraph::Draw(ActorRenderer& renderer) const
     std::vector<std::shared_ptr<Actor>> snapshot;
     for (const auto& entry : nodes)
     {
-        if (entry.second->IsVisible())
+        if (entry.second->IsVisible() && renderer.InView(*entry.second))
         {
             snapshot.push_back(entry.second);
         }
@@ -216,4 +221,9 @@ uint64_t SceneGraph::NavigationRevision() const
 size_t SceneGraph::Size() const
 {
     return nodes.size();
+}
+
+uint64_t SceneGraph::StructureRevision() const
+{
+    return structureRevision;
 }

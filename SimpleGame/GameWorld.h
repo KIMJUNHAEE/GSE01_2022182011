@@ -2,6 +2,8 @@
 #include "WorldActors.h"
 #include "SceneGraph.h"
 #include "NavigationGrid.h"
+#include "Monitoring.h"
+#include "Planet.h"
 #include <array>
 #include <deque>
 #include <cstdint>
@@ -25,16 +27,39 @@ enum class View
     Journal,
     Pause,
     Ending,
-    Defeat
+    Defeat,
+    Perks,
+    Shop
 };
+
+// Menus where the world clock stops and 1/2/3 pick an option.
+inline bool IsUpgradeMenu(View view)
+{
+    return view == View::Perks || view == View::Shop;
+}
+
+// Views during which GameWorld::Update leaves the simulation untouched.
+inline bool FreezesWorld(View view)
+{
+    return view == View::Pause || view == View::Map || view == View::Journal ||
+           view == View::Ending || view == View::Defeat || IsUpgradeMenu(view);
+}
 
 class GameWorld
 {
 public:
 
-    explicit GameWorld(uint32_t seed = 0);
+    explicit GameWorld(uint32_t seed = 0, int planetIndex = 0);
+    int planetIndex = 0;
+    ChapterPhase phase = ChapterPhase::Restoring;
+    float survivalRemaining = 180, warningRemaining = 3;
+    float dashRemaining = 0, dashCooldown = 0, dashShotTime = 0;
+    float pursuitSpawnRadius = 1600;
+    Vec2 dashDirection = {1, 0};
     View view = View::Title;
     SceneGraph scene;
+    MonitoringState monitoring;
+    PlanetState planet;
     Vec2 facing = {1, 0};
     std::vector<District> districts;
     std::array<ActorId, 3> relays = {};
@@ -43,18 +68,19 @@ public:
     std::array<bool, 3> found = {false, false, false};
     std::deque<DialogueLine> dialogue;
     std::deque<Vec2> trail;
-    int quest = 0, choice = -1;
     ActorId nearby = InvalidActor;
-    bool choicePending = false, walking = false, captainWalking = false;
+    bool walking = false, captainWalking = false;
     float time = 0, scanCooldown = 0, scanWave = -1, toastTime = 0;
     std::wstring toast;
     PlayerStats stats;
     std::array<Vec2, 5> rooms;
-    Vec2 bossHome;
     Vec2 aim = {1, 0};
     uint32_t mapSeed = 0;
     int kills = 0, itemsCollected = 0, shotsFired = 0;
-    bool firing = false, bossActive = false, bossDefeated = false;
+    bool firing = false;
+    // Camp reinforcements respawn guards in uncleared villages. Verification turns them off
+    // to isolate other systems from enemy pressure.
+    bool campReinforcements = true;
     float shotCooldown = 0, invulnerability = 0, magnetTime = 0, muzzleFlash = 0;
 
     struct SceneRoots
@@ -105,7 +131,10 @@ public:
         actor.SetPosition(prototype.Position());
         if constexpr (std::is_same_v<T, Prop>)
         {
-            scene.Add(SceneEffect(EffectKind::PropGround), actor.Id());
+            if (actor.kind != PropKind::GroundCover)
+            {
+                scene.Add(SceneEffect(EffectKind::PropGround), actor.Id());
+            }
         }
         if constexpr (std::is_same_v<T, Enemy>)
         {
@@ -117,10 +146,51 @@ public:
     void GainExperience(int amount);
     void AddLoot(LootKind kind, Vec2 position, int amount = 1);
     void DamagePlayer(float amount);
-    void BeginBoss();
     bool ValidateNavigation() const;
     bool ClearPath(Vec2 from, Vec2 to, float radius = .22f) const;
+    std::vector<Vec2> FindRoute(Vec2 from, Vec2 to) const;
+    bool ValidatePlanet() const;
+    void RefreshVillageNews();
+    void SpreadNews(int village, const NewsBundle& news, ActorId carrier, bool letter);
+    bool ConsiderMigration(ActorId resident);
     std::wstring TutorialText() const;
+    std::wstring RecoveryText() const;
+    std::wstring RecoveryHint() const;
+    std::wstring RecoveryBubble(ActorId actor) const;
+    Vec2 RecoveryObjective() const;
+    bool IsRecoveryParticipant(ActorId actor) const;
+    bool IsGardenParticipant(ActorId actor) const;
+    std::wstring GardenText() const;
+    std::wstring GardenHint() const;
+    Vec2 GardenObjective() const;
+    std::wstring ProjectText() const;
+    std::wstring ProjectHint() const;
+    const std::vector<std::wstring>& ProjectHistory() const;
+    std::wstring HarborText() const;
+    std::wstring HarborHint() const;
+    Vec2 HarborObjective() const;
+    bool IsHarborParticipant(ActorId actor) const;
+    bool FacilityReady(int index) const;
+    int PendingPerks() const;
+    // True once the jump charge has survived: departure and the next planet follow.
+    bool ChapterCleared() const;
+    // Project the guidance follows: the selected one, or the next unfinished one once the
+    // selected village is restored, so completed villages never stay marked.
+    int GuidedProject() const;
+    // TAB: move the selection to the next village that still needs help.
+    void SelectNextProject();
+
+    bool Started() const
+    {
+        return runStarted;
+    }
+
+    void ChoosePerk(int index);
+    bool Dash(Vec2 direction);
+    bool BuyUpgrade(int index);
+    void UseSupply();
+    void BeginSurvival();
+    bool RetrySurvival();
 
     static Vec2 Unproject(Vec2 screen)
     {
@@ -134,10 +204,14 @@ public:
     void Start();
     void Interact();
     void Advance();
-    void Choose(int option);
     void Scan();
     void Notify(const std::wstring& text);
     int RestoredCount() const;
+    int VillageAt(Vec2 position) const;
+    bool HasVisitedVillage(int village) const;
+    bool CanFastTravel() const;
+    bool CanFastTravelTo(int village) const;
+    bool TravelToVillage(int village);
     int MemoryCount() const;
     Vec2 Objective() const;
     std::wstring ObjectiveText() const;
@@ -152,9 +226,31 @@ public:
 
 private:
 
-    void Say(std::initializer_list<DialogueLine> lines);
+    void Say(const std::vector<DialogueLine>& lines);
     void UpdateNearby();
+    void TrackVillageVisit();
+    void UpdateCompanion(float dt);
     void GenerateLevel();
+    void GeneratePlanet();
+    void GenerateVillagers();
+    void UpdatePlanet(float dt);
+    void GenerateHarbor();
+    void UpdateHarbor(float dt);
+    void UpdateChapter(float dt);
+    void SpawnPursuers();
+    void GenerateRuins();
+    void GenerateRecovery();
+    void UpdateRecovery(float dt);
+    void SetRecoveryStage(RecoveryStage stage, const std::wstring& message);
+    void GenerateGarden();
+    void UpdateGarden(float dt);
+    void SetGardenStage(GardenStage stage, const std::wstring& message);
+    bool InteractGarden(ActorId actor);
+    bool ApproachResident(ActorId actor, Vec2 target, int village);
+    bool BeginResidentRoute(ResidentProfile& resident, Vec2 target, ResidentActivity activity,
+                            int destination);
+    void FinishResidentRoute(ResidentProfile& resident);
+    void CancelResidentRoute(ResidentProfile& resident);
     void BuildNavigation() const;
     void EnsureNavigation() const;
     void BuildFlow();
@@ -175,7 +271,8 @@ private:
     mutable NavigationGrid navigation;
     mutable uint64_t navigationRevision = 0;
     mutable uint64_t collisionRevision = 0;
-    mutable std::map<std::pair<int, int>, int> floorTiles;
+    mutable std::vector<int> floorTiles;
+    mutable int floorX = 0, floorY = 0, floorWidth = 0, floorHeight = 0;
 
     struct Obstacle
     {
@@ -184,10 +281,17 @@ private:
     };
 
     mutable std::vector<Obstacle> obstacles;
+    mutable std::map<std::pair<int, int>, std::vector<size_t>> obstacleBuckets;
     void EnsureCollision() const;
     ActorId playerId = 0, captainId = 0, shipId = 0, coreId = 0, residentId = 0;
     ActorId scanEffectId = 0;
     std::array<float, 3> respawn = {25, 25, 25};
     std::mt19937 random;
+    float playerMoveSpeed = 0, captainFollowSpeed = 0, captainBlockedTime = 0;
+    float captainRepathCooldown = 0;
+    bool captainFollowing = false;
     bool runStarted = false, metResident = false;
+    float waveTimer = 0;
+    std::shared_ptr<const GameWorld> survivalCheckpoint;
+    std::array<bool, PlanetRules::VillageCount> visitedVillages = {};
 };

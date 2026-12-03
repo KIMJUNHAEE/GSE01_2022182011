@@ -1,13 +1,14 @@
 #include "stdafx.h"
 #include "Game.h"
+#include "UiKit.h"
+#include "WorldPalette.h"
 #include <algorithm>
 #include <cmath>
 
+using namespace WorldPalette;
+
 namespace
 {
-    const Color Ink(0x08151c), White(0xe9eee6), Muted(0x879b9f), Teal(0x70d7c7);
-    const Color Gold(0xe8bd7b), Red(0xf17d7c), Purple(0xb5a4ff), Green(0x78e3aa);
-    constexpr float Pi = 3.14159265f;
 
     Color LootColor(LootKind kind)
     {
@@ -49,13 +50,12 @@ void Game::DrawWeapon(const SceneEffect& effect)
 
 void Game::DrawEnemy(const Enemy& enemy)
 {
-    bool boss = enemy.kind == EnemyKind::Boss;
-    float size = boss ? 2.f : 1.f;
+    const float size = 1;
     Vec2 foot = P(enemy.Position());
     float hover = std::sin(world.time * 3 + enemy.home.x) * 3;
-    Vec2 body = P(enemy.Position(), (boss ? 42.f : 27.f) + hover);
-    Color shell = enemy.flash > 0 ? White : Color(boss ? 0x4a3d55 : 0x425362);
-    Color energy = boss && enemy.health < enemy.maxHealth * .5f ? Gold : Red;
+    Vec2 body = P(enemy.Position(), 27.f + hover);
+    Color shell = enemy.flash > 0 ? White : Color(0x425362);
+    const Color energy = Red;
     canvas.Ellipse(foot, 23 * size * zoom, 10 * size * zoom, Ink.Fade(.68f));
     canvas.QueueGlow(body, 27 * size * zoom, 23 * size * zoom, energy.Fade(.16f));
     if (enemy.kind == EnemyKind::Sentry)
@@ -87,23 +87,10 @@ void Game::DrawEnemy(const Enemy& enemy)
                 3 * zoom);
     canvas.Ellipse(body, 5 * size * zoom, 5 * size * zoom, energy);
     canvas.Ellipse(body, 2 * size * zoom, 2 * size * zoom, White);
-    if (boss)
-    {
-        canvas.Ellipse(body, 37 * zoom, 50 * zoom, energy.Fade(.55f), false, 2 * zoom);
-        for (int i = 0; i < 3; ++i)
-        {
-            float angle = world.time * .6f + i * 2 * Pi / 3;
-            Marker(body + Vec2{std::cos(angle) * 39 * zoom, std::sin(angle) * 50 * zoom}, energy,
-                   6 * zoom);
-        }
-    }
-    else
-    {
-        Vec2 hp = P(enemy.Position(), 62);
-        canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom, 4 * zoom, Ink);
-        canvas.Rect(hp.x - 22 * zoom, hp.y,
-                    44 * zoom * (std::max)(0.f, enemy.health / enemy.maxHealth), 4 * zoom, energy);
-    }
+    Vec2 hp = P(enemy.Position(), 62);
+    canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom, 4 * zoom, Ink);
+    canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom * (std::max)(0.f, enemy.health / enemy.maxHealth),
+                4 * zoom, energy);
 }
 
 void Game::DrawEnemyWarning(const Enemy& enemy)
@@ -112,40 +99,12 @@ void Game::DrawEnemyWarning(const Enemy& enemy)
     {
         return;
     }
-    bool boss = enemy.kind == EnemyKind::Boss;
-    Color warning = Red.Fade(.55f + .2f * std::sin(world.time * 17));
-    if (boss && enemy.attack % 3 == 2)
-    {
-        Vec2 target = P(enemy.target);
-        canvas.Ellipse(target, 78 * zoom, 78 * zoom, Red.Fade(.13f));
-        canvas.Ellipse(target, 78 * zoom, 78 * zoom, warning, false, 2 * zoom);
-        float duration = enemy.health <= enemy.maxHealth * .5f ? .85f : 1.15f;
-        float progress = (std::max)(0.f, 1 - enemy.windup / duration);
-        canvas.Ellipse(target, 78 * zoom * progress, 78 * zoom * progress, warning, false);
-        canvas.Line(target + Vec2{-12, 0}, target + Vec2{12, 0}, warning, 2);
-        canvas.Line(target + Vec2{0, -12}, target + Vec2{0, 12}, warning, 2);
-    }
-    else if (boss && enemy.attack % 3 == 1)
-    {
-        canvas.Ellipse(P(enemy.Position()), 92 * zoom, 92 * zoom, Red.Fade(.1f));
-        canvas.Ellipse(P(enemy.Position()), 92 * zoom, 92 * zoom, warning, false, 2 * zoom);
-        CenterText(P(enemy.Position()).x, P(enemy.Position()).y + 45 * zoom, L"방사 탄막", 12, Red);
-    }
-    else
-    {
-        Vec2 source = P(enemy.Position(), 24);
-        Vec2 direction = P(enemy.target, 24) - source;
-        float length = GameWorld::Distance(direction, {});
-        direction = length > 1 ? direction * (1 / length) : Vec2{1, 0};
-        int spread = boss ? (enemy.health <= enemy.maxHealth * .5f ? 2 : 1) : 0;
-        for (int i = -spread; i <= spread; ++i)
-        {
-            float angle = i * .22f;
-            Vec2 ray = {direction.x * std::cos(angle) - direction.y * std::sin(angle),
-                        direction.x * std::sin(angle) + direction.y * std::cos(angle)};
-            canvas.Line(source, source + ray * (boss ? 360.f : 290.f) * zoom, warning, 1.5f);
-        }
-    }
+    const Color warning = Red.Fade(.55f + .2f * std::sin(world.time * 17));
+    Vec2 source = P(enemy.Position(), 24);
+    Vec2 direction = P(enemy.target, 24) - source;
+    float length = Length(direction);
+    direction = length > 1 ? direction * (1 / length) : Vec2{1, 0};
+    canvas.Line(source, source + direction * 290.f * zoom, warning, 1.5f);
 }
 
 void Game::Draw(const Loot& item)
@@ -196,7 +155,7 @@ void Game::Draw(const CombatText& text)
 void Game::DrawAimGuide()
 {
     if (world.PlayerActive() && mouseInside && world.view == View::Explore &&
-        !(mouse.x > 1180 && mouse.y < 226))
+        !UiLayout::OverMinimap(mouse))
     {
         Vec2 origin = P(world.PlayerPosition(), 24);
         for (float distance = 38; distance < world.stats.Range(); distance += 20)
@@ -212,90 +171,4 @@ void Game::DrawAimGuide()
         Vec2 perpendicular = {-world.aim.y, world.aim.x};
         canvas.Line(end - perpendicular * 6, end + perpendicular * 6, Teal.Fade(.5f));
     }
-}
-
-void Game::CombatHUD()
-{
-    const auto& stats = world.stats;
-    Panel(42, 317, 306, 136, .8f);
-    canvas.Text(60, 328, L"탐사 장비  /  강화 +" + std::to_wstring(stats.weaponTier), 13, Gold);
-    canvas.Text(60, 356,
-                L"공격 " + std::to_wstring((int)stats.Damage()) + L"   연사 " +
-                    std::to_wstring((int)std::round(1000 * stats.ShotInterval())) + L" ms",
-                13, White);
-    canvas.Text(60, 382,
-                L"처치 " + std::to_wstring(world.kills) + L"   습득 " +
-                    std::to_wstring(world.itemsCollected),
-                12, Muted);
-    canvas.Text(60, 415,
-                world.magnetTime > 0
-                    ? L"자석 활성  " + std::to_wstring((int)std::ceil(world.magnetTime)) + L"초"
-                    : L"근처 전리품 자동 습득",
-                12, Teal);
-    canvas.Text(1197, 242, L"전리품 안내", 12, Muted);
-    const wchar_t* labels[] = {L"무기 강화 · 공격 / 연사", L"회복 · 최대 HP의 35%",
-                               L"영혼석 · 경험치", L"자석 · 8초 광역 습득"};
-    for (int i = 0; i < 4; ++i)
-    {
-        Color color = LootColor((LootKind)i);
-        Marker({1204, 279.f + i * 29}, color, 4);
-        canvas.Text(1217, 269.f + i * 29, labels[i], 11, color);
-    }
-    float ratio = stats.level == PlayerStats::MaxLevel
-                      ? 1.f
-                      : (float)stats.experience / stats.NextLevelExperience();
-    canvas.Rect(42, 879, 1355, 5, Color(0x263940));
-    canvas.Rect(42, 879, 1355 * ratio, 5, Purple);
-    std::wstring xp = stats.level == PlayerStats::MaxLevel
-                          ? L"Lv.80  MAX"
-                          : L"Lv." + std::to_wstring(stats.level) + L" / 80   XP " +
-                                std::to_wstring(stats.experience) + L" / " +
-                                std::to_wstring(stats.NextLevelExperience());
-    CenterText(720, 861, xp, 11, Purple);
-    if (world.view == View::Explore)
-    {
-        CenterText(720, 759, world.TutorialText(), 13, Gold);
-    }
-    for (const auto& enemy : world.scene.Actors<Enemy>())
-    {
-        if (enemy.kind != EnemyKind::Boss)
-        {
-            continue;
-        }
-        Panel(454, 20, 530, 58, .92f);
-        canvas.Text(472, 28, L"ORACLE  /  경계 관리자", 15, White, true);
-        canvas.Text(845, 30, enemy.health <= enemy.maxHealth * .5f ? L"PHASE 02" : L"PHASE 01", 12,
-                    Red);
-        canvas.Rect(471, 58, 496, 6, Color(0x3c2836));
-        canvas.Rect(471, 58, 496 * (std::max)(0.f, enemy.health / enemy.maxHealth), 6, Red);
-    }
-    if (mouseInside && world.view == View::Explore && !(mouse.x > 1180 && mouse.y < 226))
-    {
-        Color color =
-            GameWorld::Distance(mouse, P(world.PlayerPosition(), 24)) > stats.Range() * zoom ? Muted
-                                                                                             : Teal;
-        canvas.Ellipse(mouse, 8, 8, Ink.Fade(.7f), false, 4);
-        canvas.Ellipse(mouse, 8, 8, color, false, 1);
-        canvas.Line(mouse + Vec2{-14, 0}, mouse + Vec2{-5, 0}, color, 1.3f);
-        canvas.Line(mouse + Vec2{5, 0}, mouse + Vec2{14, 0}, color, 1.3f);
-        canvas.Line(mouse + Vec2{0, -14}, mouse + Vec2{0, -5}, color, 1.3f);
-        canvas.Line(mouse + Vec2{0, 5}, mouse + Vec2{0, 14}, color, 1.3f);
-    }
-}
-
-void Game::Defeat()
-{
-    canvas.Rect(0, 0, 1440, 900, Ink.Fade(.82f));
-    Panel(412, 250, 616, 400, .97f);
-    CenterText(720, 280, L"E X P E D I T I O N   I N T E R R U P T E D", 13, Red);
-    CenterText(720, 322, L"여정은 아직 끝나지 않았다", 28, White, true);
-    CenterText(720, 384,
-               L"Lv." + std::to_wstring(world.stats.level) + L"   ·   처치 " +
-                   std::to_wstring(world.kills) + L"   ·   복구 " +
-                   std::to_wstring(world.RestoredCount()) + L" / 3",
-               16, Muted);
-    CenterText(720, 441, L"R   같은 지형에서 처음부터 다시 도전", 18, Gold);
-    CenterText(720, 484, L"N   새로운 랜덤 지형으로 시작", 18, Teal);
-    CenterText(720, 533, L"레벨과 아이템은 초기화됩니다.   ESC  종료", 13, Muted);
-    CenterText(720, 600, L"MAP SEED  " + std::to_wstring(world.mapSeed), 12, Muted);
 }

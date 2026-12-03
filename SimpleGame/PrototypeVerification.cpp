@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Game.h"
-#include "Dependencies/freeglut.h"
+#include "GlfwInput.h"
+#include "WindowMetrics.h"
 #include <windows.h>
 #include <filesystem>
 #include <fstream>
@@ -8,6 +9,8 @@
 #include <cmath>
 #include <stdexcept>
 #include <algorithm>
+
+void VerifyLowPolyModels(Renderer& renderer);
 
 namespace
 {
@@ -17,6 +20,53 @@ namespace
         {
             throw std::runtime_error(message);
         }
+    }
+
+    void VerifyWindowInput()
+    {
+        Require(GlfwInput::Character(GLFW_KEY_W) == 'w' &&
+                    GlfwInput::Character(GLFW_KEY_1) == '1' &&
+                    GlfwInput::Character(GLFW_KEY_KP_2) == '2' &&
+                    GlfwInput::Character(GLFW_KEY_ENTER) == 13 &&
+                    GlfwInput::Character(GLFW_KEY_ESCAPE) == 27 &&
+                    GlfwInput::Character(GLFW_KEY_TAB) == 9 &&
+                    GlfwInput::Character(GLFW_KEY_UNKNOWN) == 0,
+                "GLFW character/control-key mapping changed gameplay input");
+        Require(GlfwInput::Special(GLFW_KEY_UP) == SpecialKey::Up &&
+                    GlfwInput::Special(GLFW_KEY_F7) == SpecialKey::ReloadModels &&
+                    GlfwInput::Special(GLFW_KEY_F8) == SpecialKey::ToggleModels &&
+                    GlfwInput::Special(GLFW_KEY_F11) == SpecialKey::None,
+                "GLFW special keys leaked backend numeric constants into Game");
+        for (const auto size : {std::pair<int, int>{1280, 800},
+                                {1920, 1080},
+                                {2560, 1440},
+                                {3440, 1440},
+                                {1001, 741},
+                                {800, 1200}})
+        {
+            for (int dpi : {1, 2})
+            {
+                WindowMetrics metrics{size.first, size.second, size.first * dpi, size.second * dpi};
+                const auto view =
+                    CanvasView::Fit(metrics.framebufferWidth, metrics.framebufferHeight);
+                for (Vec2 point : {Vec2{0, 0}, {720, 450}, {1440, 900}, {1300, 110}})
+                {
+                    const double x = (point.x - view.origin.x) * size.first / view.width;
+                    const double y = (point.y - view.origin.y) * size.second / view.height;
+                    const Vec2 mapped = metrics.ToCanvas(x, y);
+                    Require(GameWorld::Distance(mapped, point) < .001f,
+                            "High-DPI/adaptive-aspect pointer coordinates diverged from the world");
+                }
+                const auto corner = metrics.ToCanvas(0, 0);
+                Require(GameWorld::Distance(corner, view.origin) < .001f,
+                        "World corners do not fill the framebuffer");
+            }
+        }
+        Require(!WindowMetrics{}.Drawable() && WindowMetrics{}.ToCanvas(1, 1).x < 0,
+                "Minimized/zero-size window accepted pointer input");
+        WindowMetrics wide{1920, 1080, 3840, 2160};
+        Require(std::abs(wide.ToCanvas(0, 540).x + 80) < .001f,
+                "16:9 monitor did not expose the world beside the HUD safe area");
     }
 
     class RecordingActorRenderer : public ActorRenderer
@@ -144,7 +194,7 @@ namespace
     {
         GameWorld world(42);
         world.Start();
-        world.bossDefeated = true;
+        world.campReinforcements = false;
         world.scene.Clear<Enemy>();
         Vec2 player = world.PlayerPosition();
         Require(world.Walkable(player), "Actor collision test starts on blocked floor");
@@ -184,6 +234,458 @@ namespace
         clone.SetPlayerPosition(player + Vec2{1, 0});
         Require(GameWorld::Distance(world.PlayerPosition(), player) < .001f,
                 "GameWorld copy still shares character nodes");
+    }
+
+    void VerifySpriteAnimation()
+    {
+        SpriteAnimation animation;
+        Require(animation.Frame() == 0 && !animation.Moving(), "Sprite must start idle");
+        bool visited[SpriteAnimation::WalkFrames + 1] = {};
+        for (int i = 0; i < SpriteAnimation::WalkFrames; ++i)
+        {
+            animation.Advance({SpriteAnimation::StrideLength / SpriteAnimation::WalkFrames, 0});
+            Require(animation.Frame() >= 1 && animation.Frame() <= SpriteAnimation::WalkFrames,
+                    "Walking selected an invalid sprite frame");
+            visited[animation.Frame()] = true;
+        }
+        for (int frame = 1; frame <= SpriteAnimation::WalkFrames; ++frame)
+        {
+            Require(visited[frame], "Movement did not advance through every walk frame");
+        }
+        Require(animation.Frame() == 1, "Walk cycle did not wrap to its first pose");
+        animation.Advance({-1, 0});
+        Require(animation.Flipped(), "Leftward movement did not flip the sprite");
+        animation.Advance({});
+        Require(animation.Frame() == 0 && !animation.Moving() && animation.Flipped(),
+                "Stopped sprite did not idle while preserving direction");
+    }
+
+    void VerifyMonitoring()
+    {
+        GameWorld world(42);
+        std::string json = BuildMonitoringSnapshot(world, 1);
+        Require(json.find("\"type\":\"world_snapshot\"") != std::string::npos &&
+                    json.find("\"sequence\":\"1\"") != std::string::npos &&
+                    json.find("\"npcs\":151") != std::string::npos,
+                "Monitoring snapshot is missing its schema or resident/companion count");
+        world.monitoring.Record(world.time, "murder_rumor", L"quote \" slash \\ newline\n", 1,
+                                InvalidActor, "warning", false);
+        json = BuildMonitoringSnapshot(world, 2);
+        Require(json.find("quote \\\" slash \\\\ newline\\u000a") != std::string::npos &&
+                    json.find("\"confirmed\":false") != std::string::npos,
+                "Monitoring JSON did not escape strings or preserve unconfirmed evidence");
+        for (int i = 0; i < 300; ++i)
+        {
+            world.monitoring.Record(world.time, "observation", L"test");
+        }
+        Require(world.monitoring.events.size() == MonitoringState::EventCapacity,
+                "Monitoring event history is unbounded");
+        GameWorld restarted(42);
+        Require(world.monitoring.sessionId != restarted.monitoring.sessionId,
+                "Restart reused monitoring session identity");
+    }
+
+    void VerifyPlanetSimulation()
+    {
+        GameWorld world(42);
+        Require(world.ValidatePlanet(), "Planet ownership or scale validation failed");
+        for (const auto& village : world.planet.villages)
+        {
+            int population = 0;
+            for (const auto& entry : world.planet.residents)
+            {
+                population += entry.second.village == village.id;
+                const auto& resident = entry.second;
+                for (const auto& report : resident.knowledge)
+                {
+                    Require(!report.revision || report.village == resident.village,
+                            "Resident knows remote news before a carrier arrives");
+                }
+            }
+            Require(population == 30, "A village did not start with 30 residents");
+        }
+        world.Start();
+        world.scene.Clear<Enemy>();
+        world.campReinforcements = false;
+        world.Update(.05f);
+        for (auto& entry : world.planet.residents)
+        {
+            if (entry.second.courier)
+            {
+                entry.second.actionTimer = 0;
+            }
+        }
+        world.Update(.05f);
+        Require(world.planet.lettersDelivered == 0, "Letter arrived without physical travel");
+        for (int frame = 0; frame < 1600; ++frame)
+        {
+            world.Update(.1f);
+            if (frame % 100 == 0)
+            {
+                Require(world.ValidatePlanet(), "Migration broke exclusive house ownership");
+                for (const auto& entry : world.planet.homes)
+                {
+                    const auto& home = entry.second;
+                    Require(!home.reservedBy || !home.occupant,
+                            "Occupied home was reserved by a second resident");
+                }
+            }
+        }
+        Require(world.planet.lettersDelivered > 0, "Couriers did not deliver real letters");
+        Require(world.planet.migrationsCompleted > 0, "Delivered news did not cause migration");
+        for (const auto& village : world.planet.villages)
+        {
+            int count = 0;
+            for (const auto& entry : world.planet.residents)
+            {
+                count += entry.second.village == village.id;
+                const Actor* actor = world.scene.Find(entry.first);
+                Require(actor && world.Walkable(actor->Position()), "Resident crossed a collider");
+            }
+            Require(count >= PlanetRules::MinimumResidents && count <= PlanetRules::HomesPerVillage,
+                    "Migration drained a village or overfilled its homes");
+        }
+    }
+
+    void VerifySettlementRecovery()
+    {
+        GameWorld world(42);
+        world.Start();
+        const auto courier = world.planet.recovery.courier;
+        const Vec2 waiting = world.scene.Find(courier)->Position();
+        for (int i = 0; i < 50; ++i)
+        {
+            world.Update(.1f);
+        }
+        Require(world.planet.recovery.stage == RecoveryStage::WaitingForRoad &&
+                    GameWorld::Distance(waiting, world.scene.Find(courier)->Position()) < .001f,
+                "Recovery courier departed through a guarded road");
+        world.scene.Clear<Enemy>();
+        world.Update(.1f);
+        Require(world.planet.recovery.stage == RecoveryStage::Delivering &&
+                    world.planet.lettersDelivered == 0,
+                "Opening the road skipped physical delivery");
+        world.view = View::Map;
+        world.Update(10);
+        Require(GameWorld::Distance(waiting, world.scene.Find(courier)->Position()) < .001f,
+                "Recovery advanced while the map was paused");
+        world.view = View::Explore;
+        world.SetPlayerPosition(world.rooms[4] + Vec2{0, 6});
+        bool sawHandover = false, sawBriefing = false;
+        for (int i = 0; i < 1800 && world.planet.recovery.stage != RecoveryStage::Repairing; ++i)
+        {
+            world.Update(.1f);
+            const auto& recovery = world.planet.recovery;
+            if (recovery.stage == RecoveryStage::HandingOver)
+            {
+                sawHandover = true;
+                Require(GameWorld::Distance(world.scene.Find(recovery.courier)->Position(),
+                                            world.scene.Find(recovery.recipient)->Position()) < 1,
+                        "Letter handover happened without an NPC meeting");
+            }
+            if (recovery.stage == RecoveryStage::BriefingEngineer)
+            {
+                sawBriefing = true;
+                Require(GameWorld::Distance(world.scene.Find(recovery.engineer)->Position(),
+                                            world.scene.Find(recovery.recipient)->Position()) < 1,
+                        "Repair request happened without the engineer meeting the resident");
+            }
+        }
+        Require(sawHandover && sawBriefing &&
+                    world.planet.recovery.stage == RecoveryStage::Repairing,
+                "Offscreen NPC cooperation failed to reach the repair site");
+        GameWorld assisted = world;
+        assisted.SetPlayerPosition(assisted.scene.Find(assisted.planet.recovery.pump)->Position() +
+                                   Vec2{-2, PlanetRules::FacilityFrontOffset});
+        assisted.Update(0);
+        Require(assisted.nearby == assisted.planet.recovery.pump,
+                "Repair assistance selected the wrong interaction target");
+        assisted.Interact();
+        const float helpedTime = assisted.planet.recovery.interactionTime;
+        assisted.Interact();
+        Require(assisted.planet.recovery.playerHelped &&
+                    assisted.planet.recovery.interactionTime == helpedTime,
+                "Repeated repair input applied duplicate assistance");
+        for (int i = 0; i < 110; ++i)
+        {
+            world.Update(.1f);
+            assisted.Update(.1f);
+        }
+        Require(world.planet.recovery.stage == RecoveryStage::Complete &&
+                    assisted.planet.recovery.stage == RecoveryStage::Complete &&
+                    !world.planet.recovery.playerHelped &&
+                    world.planet.villages[1].prosperity == 74,
+                "Autonomous or assisted recovery failed to permanently improve the village");
+        const auto historySize = world.planet.recovery.history.size();
+        const int experience = world.stats.experience, level = world.stats.level;
+        for (int i = 0; i < 300; ++i)
+        {
+            world.Update(.1f);
+        }
+        Require(world.ValidatePlanet() && world.planet.recovery.history.size() == historySize &&
+                    world.stats.experience == experience && world.stats.level == level,
+                "Completed recovery repeated rewards or damaged house ownership");
+    }
+
+    void VerifyGardenRecovery()
+    {
+        GameWorld manual(42);
+        manual.Start();
+        auto& garden = manual.planet.garden;
+        manual.SetPlayerPosition(manual.scene.Find(garden.parts)->Position() + Vec2{.9f, 0});
+        manual.Update(0);
+        Require(manual.nearby == garden.parts, "Garden cache cannot be reached for manual pickup");
+        manual.Interact();
+        Require(garden.stage == GardenStage::PlayerCarrying && garden.deliveredByPlayer &&
+                    !manual.scene.Find(garden.parts)->IsActive() &&
+                    (manual.planet.selectedProject == 1),
+                "Manual pickup did not reserve the unique garden part");
+        manual.scene.Clear<Enemy>();
+        for (int i = 0; i < 250; ++i)
+        {
+            manual.Update(.1f);
+        }
+        Require(garden.stage == GardenStage::PlayerCarrying,
+                "Garden installation happened before the player delivered the part");
+        manual.SetPlayerPosition(manual.scene.Find(garden.gardener)->Position() + Vec2{.9f, 0});
+        manual.Update(0);
+        Require(manual.nearby == garden.gardener,
+                "Garden delivery did not prioritize its recipient");
+        manual.Interact();
+        Require(garden.stage == GardenStage::Installing,
+                "Player could not deliver the garden part");
+        manual.view = View::Map;
+        manual.Update(20);
+        Require(garden.workTime == 0, "Garden installation continued while the map was paused");
+        manual.view = View::Explore;
+        for (int i = 0; i < 100; ++i)
+        {
+            manual.Update(.1f);
+        }
+        Require(garden.stage == GardenStage::Complete && manual.planet.villages[2].prosperity == 60,
+                "Manual garden delivery did not produce a lasting village benefit");
+        const auto historySize = garden.history.size();
+        const auto experience = manual.stats.experience;
+        manual.SetPlayerPosition(manual.scene.Find(garden.bed)->Position() +
+                                 Vec2{0, PlanetRules::FacilityFrontOffset});
+        manual.Update(0);
+        Require(manual.nearby == garden.bed, "Garden facility cannot be reached from outside");
+        manual.Interact();
+        Require(garden.history.size() == historySize && manual.stats.experience == experience,
+                "Repeated garden interaction granted a second completion reward");
+
+        GameWorld autonomous(42);
+        autonomous.Start();
+        autonomous.scene.Clear<Enemy>();
+        autonomous.Update(.1f);
+        Require(autonomous.planet.garden.stage == GardenStage::Fetching &&
+                    autonomous.scene.Find(autonomous.planet.garden.parts)->IsActive(),
+                "Garden courier skipped the physical collection route");
+        GameWorld takeover = autonomous;
+        takeover.SetPlayerPosition(takeover.scene.Find(takeover.planet.garden.parts)->Position() +
+                                   Vec2{.9f, 0});
+        takeover.Update(0);
+        takeover.Interact();
+        Require(takeover.planet.garden.stage == GardenStage::PlayerCarrying &&
+                    takeover.planet.residents.at(takeover.planet.garden.courier).route.empty(),
+                "Player pickup raced with the courier and duplicated the part");
+        bool sawMeeting = false;
+        for (int i = 0; i < 1800 && autonomous.planet.garden.stage != GardenStage::Complete; ++i)
+        {
+            autonomous.Update(.1f);
+            const auto& project = autonomous.planet.garden;
+            if (project.stage == GardenStage::Returning && project.workTime > 0)
+            {
+                sawMeeting = true;
+                Require(GameWorld::Distance(autonomous.scene.Find(project.courier)->Position(),
+                                            autonomous.scene.Find(project.gardener)->Position()) <
+                            1.2f,
+                        "Garden part transfer occurred without a real NPC meeting");
+            }
+        }
+        Require(sawMeeting && autonomous.planet.garden.stage == GardenStage::Complete &&
+                    !autonomous.planet.garden.deliveredByPlayer && autonomous.ValidatePlanet(),
+                "Autonomous garden transport did not complete with valid home ownership");
+    }
+
+    void VerifyChapterMechanics()
+    {
+        GameWorld ruins(42, 1);
+        Require(ruins.ValidatePlanet() && ruins.ValidateNavigation(),
+                ("Ruins layout invalid: player=" +
+                 std::to_string(ruins.Walkable(ruins.PlayerPosition())) +
+                 " captain=" + std::to_string(ruins.Walkable(ruins.CaptainPosition())) +
+                 " navigation=" + std::to_string(ruins.ValidateNavigation()))
+                    .c_str());
+        GameWorld shooting(42);
+        shooting.Start();
+        shooting.scene.Clear<Enemy>();
+        shooting.SetPlayerPosition({0, -50});
+        shooting.stats.perks[0] = true;
+        shooting.aim = {1, 0};
+        for (int i = 0; i < 3; ++i)
+        {
+            Enemy target;
+            target.kind = EnemyKind::Sentry;
+            target.cooldown = 1000;
+            target.health = target.maxHealth = 100;
+            target.SetPosition(target.home = shooting.PlayerPosition() +
+                                             GameWorld::Unproject({90.f + i * 95, 0}));
+            shooting.Spawn(target);
+        }
+        shooting.firing = true;
+        shooting.Update(.05f);
+        shooting.firing = false;
+        for (int i = 0; i < 10; ++i)
+        {
+            shooting.Update(.05f);
+        }
+        const auto targets = shooting.scene.Actors<Enemy>();
+        Require(targets[0].health < 100 && targets[1].health < 100 && targets[2].health == 100 &&
+                    targets[0].health > 70 && targets[1].health > 70,
+                "Piercing shot failed to hit exactly two enemies once each");
+        shooting.Spawn(Prop(PropKind::Crate, {1, -50.8f}, .3f, 4, 20));
+        Require(shooting.Dash({1, 0}), "Collision dash could not start");
+        shooting.Move({}, .18f, false);
+        Require(shooting.PlayerPosition().x < .7f && shooting.Walkable(shooting.PlayerPosition()),
+                "Dash passed through a solid obstacle");
+        GameWorld world(42);
+        world.Start();
+        world.scene.Clear<Enemy>();
+        world.SetPlayerPosition(world.RelayPosition(0) + Vec2{.9f, 0});
+        world.Interact();
+        Require(world.RestoredCount() == 0, "Relay bypassed actual facility repair");
+        for (int step = 0; step < 2000 && !(world.FacilityReady(0) && world.FacilityReady(1) &&
+                                            world.FacilityReady(2));
+             ++step)
+        {
+            world.Update(.1f);
+        }
+        Require(world.FacilityReady(0) && world.FacilityReady(1) && world.FacilityReady(2),
+                "An actual village facility failed to become ready");
+        world.view = View::Shop;
+        world.stats.scrap = 30;
+        Require(world.BuyUpgrade(1) && world.stats.scrap == 18 && world.stats.weaponTier == 1,
+                "Workshop weapon purchase failed");
+        Require(world.BuyUpgrade(2) && world.stats.supplies == 1 && world.stats.scrap == 10,
+                "Workshop supply purchase failed");
+        world.stats.health = 1;
+        world.view = View::Explore;
+        world.UseSupply();
+        Require(world.stats.supplies == 0 && world.stats.health > 1,
+                "Emergency supply did not heal the player");
+        world.stats.level = 6;
+        world.view = View::Perks;
+        Require(world.PendingPerks() == 3, "Crossed level milestones lost perk choices");
+        world.ChoosePerk(0);
+        world.ChoosePerk(0);
+        Require(world.PendingPerks() == 2, "Duplicate perk was selected twice");
+        world.ChoosePerk(1);
+        world.ChoosePerk(2);
+        Require(world.view == View::Explore && world.PendingPerks() == 0,
+                "Perk selections did not complete");
+        world.SetPlayerPosition({0, -50});
+        Require(world.Dash({1, 0}) && !world.Dash({1, 0}), "Dash ignored cooldown");
+        const auto start = world.PlayerPosition();
+        world.Move({}, .18f, false);
+        Require(world.Walkable(world.PlayerPosition()) &&
+                    Length(GameWorld::Project(world.PlayerPosition() - start)) > 100,
+                "Dash did not move the player on walkable terrain");
+        for (int index : {2, 0, 1})
+        {
+            world.SetPlayerPosition(world.RelayPosition(index) + Vec2{.9f, 0});
+            world.Interact();
+        }
+        Require(world.phase == ChapterPhase::Warning,
+                "Alternate repair order did not start warning");
+        world.view = View::Map;
+        world.Update(20);
+        Require(world.warningRemaining == 3 && !world.CanFastTravel(),
+                "Warning advanced in map view or allowed teleport");
+        world.view = View::Explore;
+        world.Update(3);
+        world.Update(.1f);
+        Require(world.phase == ChapterPhase::Survival && world.survivalRemaining > 179 &&
+                    !world.scene.Actors<Enemy>().empty(),
+                "Survival failed to generate pursuers");
+        for (const auto& enemy : world.scene.Actors<Enemy>())
+        {
+            Require(enemy.pursuit && world.Walkable(enemy.Position()) &&
+                        Length(GameWorld::Project(enemy.Position() - world.PlayerPosition())) >
+                            1400,
+                    "Pursuer spawned beside the player or inside a collider");
+        }
+        world.view = View::Perks;
+        const float remaining = world.survivalRemaining;
+        world.Update(20);
+        Require(world.survivalRemaining == remaining, "Perk menu did not pause survival");
+        world.view = View::Explore;
+        world.stats.scrap += 99;
+        world.invulnerability = 0;
+        world.dashRemaining = 0;
+        world.DamagePlayer(99999);
+        Require(world.RetrySurvival() && world.RestoredCount() == 3 && world.stats.scrap == 10 &&
+                    world.phase == ChapterPhase::Warning && world.ValidatePlanet(),
+                "Survival retry did not restore its preparation checkpoint");
+    }
+
+    void VerifyVillageArchitecture(const GameWorld& world)
+    {
+        const char* themes[] = {"Nomad", "Residential", "Garden", "Harbor", "Spire"};
+        for (int village = 0; village < PlanetRules::VillageCount; ++village)
+        {
+            const std::string prefix = "Village." + std::string(themes[village]) + ".";
+            std::map<std::string, int> types;
+            for (const auto& entry : world.planet.homes)
+            {
+                const auto& home = entry.second;
+                if (home.village != village)
+                {
+                    continue;
+                }
+                const auto* prop = world.scene.Find<Prop>(home.actor);
+                Require(prop && prop->modelBinding.find(prefix + "Home") == 0,
+                        "A village home lost its regional architectural profile");
+                Require(world.Walkable(home.entrance), "Architecture obstructed a home door");
+                ++types[prop->modelBinding];
+            }
+            Require(types.size() == 3, "Village architecture collapsed to one repeated home");
+            for (const auto& type : types)
+            {
+                Require(type.second == 12, "Village home variants are unevenly distributed");
+            }
+            int landmarks = 0;
+            for (const auto& prop : world.scene.Actors<Prop>())
+            {
+                if (prop.modelBinding.find(prefix) == 0 && !world.planet.homes.count(prop.Id()))
+                {
+                    ++landmarks;
+                }
+            }
+            Require(landmarks == 3, "Village-specific landmark placement is incomplete");
+        }
+        for (const auto& facility :
+             {std::make_pair(world.planet.recovery.pump, "Facility.WaterPump"),
+              std::make_pair(world.planet.garden.bed, "Facility.IrrigationBed"),
+              std::make_pair(world.planet.harbor.terminal, "Facility.CargoTerminal")})
+        {
+            const auto* prop = world.scene.Find<Prop>(facility.first);
+            Require(prop && prop->modelBinding == facility.second,
+                    "A recovery facility is using a generic decoration mesh");
+            for (const auto& entry : world.planet.homes)
+            {
+                if (entry.second.village != world.VillageAt(prop->Position()))
+                {
+                    continue;
+                }
+                const auto* home = world.scene.Find<Prop>(entry.first);
+                Require(prop->Width() >= 2 * home->Width() && prop->Depth() >= 2 * home->Depth(),
+                        "Quest facility must be at least twice as wide and deep as a home");
+            }
+            const auto entrance = prop->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
+            Require(world.Walkable(entrance) && !world.Walkable(prop->Position()),
+                    "Quest facility collision obstructed the service yard");
+        }
     }
 
     void Capture(Game& game, int width, int height, const std::filesystem::path& file)
@@ -228,14 +730,21 @@ namespace
         Canvas canvas;
         Require(canvas.CachedMeshCount() == 0, "Canvas meshes should be created lazily");
         renderer.BeginSceneCapture();
+        canvas.SetView(renderer.View());
         glDisable(GL_DEPTH_TEST);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
+        const int before = RenderStats::DrawCallCount();
         canvas.Rect(20, 20, 40, 40, Color(0xff0000, .5f));
         canvas.Ellipse({40, 40}, 12, 12, Color(0x0000ff, .5f));
         canvas.Flush();
+        Require(RenderStats::DrawCallCount() == before + 1,
+                "Alternating rectangles and discs still split the instance batch");
         unsigned char pixel[4] = {};
-        glReadPixels(40, (int)Canvas::Height - 41, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        const auto view = renderer.View();
+        const int px = int((40 - view.origin.x) * renderer.SceneWidth() / view.width);
+        const int py = int((40 - view.origin.y) * renderer.SceneHeight() / view.height);
+        glReadPixels(px, renderer.SceneHeight() - py - 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
         Require(std::abs((int)pixel[0] - 64) <= 3 && pixel[1] <= 3 &&
                     std::abs((int)pixel[2] - 128) <= 3,
                 "Mesh batching changed transparent draw order");
@@ -250,7 +759,7 @@ namespace
             canvas.Ellipse({280, 90}, 20 * scale, 7 * scale, Color(0x88ccff), false, 2);
             canvas.Glow({340, 50}, 22 * scale, 30, Color(0x88ffaa, .5f));
             canvas.Flush();
-            Require(canvas.CachedMeshCount() == 5,
+            Require(canvas.CachedMeshCount() == 1,
                     "Repeated shapes created size/color-dependent mesh cache entries");
         }
         // More than one instance-buffer batch must not create any new topology.
@@ -259,12 +768,72 @@ namespace
             canvas.Rect(400 + (i % 100) * 2.f, 20 + (i / 100) * 2.f, 1, 1, Color(0xffffff));
         }
         canvas.Flush();
-        Require(canvas.CachedMeshCount() == 5, "Instance batch overflow recreated mesh data");
+        Require(canvas.CachedMeshCount() == 1, "Instance batch overflow recreated mesh data");
         Require(glGetError() == GL_NO_ERROR,
                 "Cached mesh / instance rendering produced a GL error");
         renderer.EndSceneCaptureAndComposite();
         Require(glGetError() == GL_NO_ERROR,
                 "Canvas instance attributes leaked into post-processing");
+    }
+
+    void VerifyCompanionFollowing()
+    {
+        GameWorld world(42);
+        world.scene.Clear<Enemy>();
+        // An empty extension isolates follow movement from combat and existing town buildings.
+        world.Spawn(Terrain({0, 30}, 6, 100, 40));
+        world.SetPlayerPosition({3, 60});
+        world.SetCaptainPosition({1.6f, 60});
+        world.Start();
+        int stationaryFrames = 0;
+        for (int frame = 0; frame < 280; ++frame)
+        {
+            const float dt = frame < 120 ? 1 / 60.f : frame < 200 ? 1 / 30.f : .05f;
+            const Vec2 previous = world.CaptainPosition();
+            world.Move({1, 0}, dt, frame >= 200);
+            world.Update(dt);
+            const float traveled = Length(GameWorld::Project(world.CaptainPosition() - previous));
+            if (frame > 30 && traveled < .001f)
+            {
+                ++stationaryFrames;
+            }
+            Require(traveled <= world.stats.MoveSpeed() * 1.8f * dt + .01f,
+                    "Companion exceeded its follow speed budget");
+            Require(world.Walkable(world.CaptainPosition(), .15f),
+                    "Companion left the collision-tested floor");
+        }
+        Require(stationaryFrames == 0, "Companion stopped for a frame between path waypoints");
+        for (int i = 0; i < 180; ++i)
+        {
+            world.Move({}, 1 / 60.f, false);
+            world.Update(1 / 60.f);
+        }
+        const float gap =
+            Length(GameWorld::Project(world.PlayerPosition() - world.CaptainPosition()));
+        Require(gap >= 43.9f && gap < 65, "Companion did not settle at its following distance");
+        const Vec2 stopped = world.CaptainPosition();
+        for (int i = 0; i < 30; ++i)
+        {
+            world.Update(1 / 60.f);
+        }
+        Require(GameWorld::Distance(world.CaptainPosition(), stopped) < .001f,
+                "Companion oscillated after the player stopped");
+        world.Spawn(Prop(PropKind::Crate, {6, 60}, 1.2f, 2, 40));
+        world.SetCaptainPosition({3, 60});
+        world.SetPlayerPosition({10, 60});
+        const auto route = world.FindRoute(world.CaptainPosition(), world.PlayerPosition());
+        Require(!route.empty(), "Companion collision fixture is unreachable");
+        world.trail.assign(route.begin(), route.end());
+        for (int i = 0; i < 300; ++i)
+        {
+            world.Move({}, .05f, false);
+            world.Update(.05f);
+            // A frame may contain several legs around a corner, rather than one straight chord.
+            Require(world.Walkable(world.CaptainPosition(), .15f),
+                    "Companion cut through a solid prop while consuming waypoints");
+        }
+        Require(GameWorld::Distance(world.CaptainPosition(), world.PlayerPosition()) < 2,
+                "Companion failed to follow a route around an obstacle");
     }
 
     void FinishDialogue(GameWorld& w)
@@ -278,72 +847,44 @@ namespace
     // Routes use the same collision-tested movement function as keyboard input.
     void WalkTo(GameWorld& w, Vec2 target, float reach = 1.3f)
     {
-        const int nx = 129, ny = 97;
-        const float x0 = -11, y0 = -18, step = .25f;
-        auto point = [&](int n)
+        std::vector<Vec2> path;
+        float best = 1e9f;
+        for (int i = 0; i < 16; ++i)
         {
-            return Vec2{x0 + (n % nx) * step, y0 + (n / nx) * step};
-        };
-        auto index = [&](Vec2 p)
-        {
-            return (int)std::round((p.y - y0) / step) * nx + (int)std::round((p.x - x0) / step);
-        };
-        std::vector<int> parent(nx * ny, -1);
-        std::queue<int> q;
-        int start = index(w.PlayerPosition()), end = -1;
-        Require(start >= 0 && start < nx * ny, "Invalid route start");
-        q.push(start);
-        parent[start] = start;
-        while (!q.empty())
-        {
-            int cur = q.front();
-            q.pop();
-            Vec2 p = point(cur);
-            if (GameWorld::Distance(p, target) < reach)
+            float angle = i * 6.283185f / 16;
+            Vec2 approach = target + Vec2{std::cos(angle), std::sin(angle)} * (reach * .9f);
+            auto candidate = w.FindRoute(w.PlayerPosition(), approach);
+            if (candidate.empty())
             {
-                end = cur;
-                break;
+                continue;
             }
-            for (int d : {1, -1, nx, -nx})
+            float length = 0;
+            Vec2 previous = w.PlayerPosition();
+            for (Vec2 point : candidate)
             {
-                int n = cur + d;
-                if (n < 0 || n >= nx * ny || parent[n] != -1)
-                {
-                    continue;
-                }
-                if (std::abs((n % nx) - (cur % nx)) + std::abs(n / nx - cur / nx) != 1)
-                {
-                    continue;
-                }
-                if (!w.ClearPath(point(cur), point(n), .27f))
-                {
-                    continue;
-                }
-                parent[n] = cur;
-                q.push(n);
+                length += Length(GameWorld::Project(point - previous));
+                previous = point;
+            }
+            if (length < best)
+            {
+                best = length;
+                path = std::move(candidate);
             }
         }
-        Require(end >= 0, "A quest or memory target is unreachable");
-        std::vector<int> path;
-        for (int n = end; n != start; n = parent[n])
+        Require(!path.empty(), "A quest or memory target is unreachable");
+        for (Vec2 goal : path)
         {
-            path.push_back(n);
-        }
-        std::reverse(path.begin(), path.end());
-        for (int n : path)
-        {
-            Vec2 goal = point(n);
             int guard = 0;
-            while (GameWorld::Distance(w.PlayerPosition(), goal) > .025f && guard++ < 100)
+            while (GameWorld::Distance(w.PlayerPosition(), goal) > .025f && guard++ < 30000)
             {
                 Vec2 d = GameWorld::Project(goal) - GameWorld::Project(w.PlayerPosition());
-                float remaining = GameWorld::Distance(d, {});
+                float remaining = Length(d);
                 float dt = (std::min)(1 / 120.f, remaining / w.stats.MoveSpeed());
                 w.Move(d, dt, false);
                 w.Update(dt);
                 Require(w.Walkable(w.PlayerPosition()), "Player penetrated a collider");
             }
-            if (guard >= 100)
+            if (guard >= 30000)
             {
                 throw std::runtime_error("Movement stalled near target " +
                                          std::to_string(target.x) + "," + std::to_string(target.y) +
@@ -372,6 +913,30 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
     {
         // Opt-in only: this suite is run by the user with --verify, never at normal startup.
         VerifySceneGraph();
+        VerifyWindowInput();
+        report << "PASS GLFW control mapping, high-DPI, adaptive aspect and zero-size input math\n";
+        VerifySpriteAnimation();
+        VerifyCompanionFollowing();
+        report << "PASS continuous companion following, variable frame times, stop distance and "
+                  "obstacle avoidance\n";
+        report << "PASS sprite movement, all 32 walk frames, loop, idle, facing\n";
+        VerifyLowPolyModels(renderer);
+        report << "PASS GLB parsing, model caches, shared NPC skeleton, interpolation, clips and "
+                  "GPU draws\n";
+        VerifyMonitoring();
+        report << "PASS monitoring schema, JSON escaping, bounded events, session identity\n";
+        VerifyPlanetSimulation();
+        VerifySettlementRecovery();
+        VerifyGardenRecovery();
+        VerifyChapterMechanics();
+        report << "PASS actual repair gates, workshop, supplies, perks, dash, survival and "
+                  "checkpoint\n";
+        report
+            << "PASS garden manual/autonomous delivery, pickup arbitration, pause and completion\n";
+        report << "PASS autonomous NPC handover, repair, pause, player assistance and lasting "
+                  "results\n";
+        report
+            << "PASS five villages, 150 residents, home ownership, delayed letters and migration\n";
         VerifyActorWorld();
         report << "PASS actor hierarchy, reparenting, activity, lifetime, copy, render order, "
                   "collision\n";
@@ -382,6 +947,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         {
             GameWorld generated(seed);
             Require(generated.ValidateNavigation(), "Generated navigation is disconnected");
+            Require(generated.ValidatePlanet(), "Generated planet/home layout is invalid");
             Require(generated.scene.Actors<Enemy>().size() >= 12, "A farming camp failed to spawn");
             for (const auto& enemy : generated.scene.Actors<Enemy>())
             {
@@ -428,7 +994,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         GameWorld combat(42);
         combat.Start();
         combat.scene.Clear<Enemy>();
-        combat.bossDefeated = true; // Isolate projectile and pickup checks from reinforcements.
+        combat.campReinforcements = false; // Isolate projectile and pickup checks.
         combat.Spawn(Projectile{combat.PlayerPosition(), {1, 0}, 400, 40, 12, false, false});
         combat.Update(.05f);
         Require(combat.scene.Actors<Projectile>().size() == 1 &&
@@ -490,13 +1056,91 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
 
         game.world = GameWorld(42);
         auto& w = game.world;
+        VerifyVillageArchitecture(w);
+        report
+            << "PASS 5 architectural themes, 15 balanced home types, 15 landmarks, 3 facilities\n";
         game.SnapCamera();
         game.ClearInput();
+        game.Tick(0);
+        for (const auto& prop : w.scene.Actors<Prop>())
+        {
+            if (prop.kind == PropKind::Memory)
+            {
+                continue;
+            }
+            bool bound = false;
+            for (ActorId child : prop.Children())
+            {
+                const auto* model = w.scene.Find<ModelActor>(child);
+                bound = bound || (model && model->IsVisible());
+            }
+            Require(bound, "Default model presentation missed a prop or resident after reset");
+        }
+        std::array<int, 3> scenery = {};
+        for (const auto& prop : w.scene.Actors<Prop>())
+        {
+            if (prop.kind == PropKind::Rock || prop.kind == PropKind::GroundCover ||
+                (prop.kind == PropKind::Tree && prop.modelBinding.empty()))
+            {
+                Require(!prop.BlocksNavigation(), "Decorative scenery blocks navigation");
+                ++scenery[prop.kind == PropKind::Tree ? 0 : prop.kind == PropKind::Rock ? 1 : 2];
+            }
+        }
+        Require(scenery[0] + scenery[1] + scenery[2] >= 1800 &&
+                    std::all_of(scenery.begin(), scenery.end(),
+                                [](int count)
+                                {
+                                    return count > 200;
+                                }),
+                "Map generation did not populate the denser mix of scenery");
+        const size_t modelCount = w.scene.Actors<ModelActor>().size();
+        Require(modelCount >= 331, "Completed world models are not enabled by default");
+        game.Arrow(SpecialKey::ToggleModels, true);
+        Require(w.scene.Actors<ModelActor>().empty(), "F8 did not disable model presentation");
+        game.Arrow(SpecialKey::ToggleModels, true);
+        Require(w.scene.Actors<ModelActor>().size() == modelCount,
+                "F8 duplicated or failed to restore model actors");
+        game.Arrow(SpecialKey::ReloadModels, true);
+        Require(w.scene.Actors<ModelActor>().size() == modelCount && w.ValidatePlanet(),
+                "Model reload lost attachments or changed home ownership");
+        report << "PASS default LowPoly presentation, reset binding, F8 fallback and F7 reload\n";
         Capture(game, width, height, output / "01-title.bmp");
         game.MouseButton(200, 610, true);
         game.MouseButton(200, 610, false);
         game.Tick(.016f);
         Require(w.view == View::Explore && w.shotsFired == 0, "Title click fired into gameplay");
+        const ModelActor* hero = nullptr;
+        for (const auto& character : w.scene.Actors<Character>())
+        {
+            if (!character.captain)
+            {
+                for (ActorId child : character.Children())
+                {
+                    if (const auto* model = w.scene.Find<ModelActor>(child))
+                    {
+                        hero = model;
+                    }
+                }
+            }
+        }
+        Require(hero && hero->IsVisible() && hero->parts.size() == 1 &&
+                    !hero->parts.front().asset->textures.empty(),
+                "Textured 3D protagonist is missing from the player");
+        const auto& heroPose = *hero->parts.front().pose;
+        auto plays = [&](const char* clip)
+        {
+            return heroPose.ClipIndex() >= 0 &&
+                   heroPose.Asset().clips[heroPose.ClipIndex()].name == clip;
+        };
+        Require(plays("Idle"), "The 3D protagonist did not start idle");
+        game.Key('d', true);
+        game.Tick(.05f);
+        Require(plays("Walk"), "Regular movement did not play the 3D walk clip");
+        game.SetRunning(true);
+        game.Tick(.05f);
+        Require(plays("Run"), "Sprint input did not play the 3D run clip");
+        game.ClearInput();
+        report << "PASS mixed decorative scenery and textured 3D protagonist idle/walk/run\n";
         game.MouseButton(900, 450, true);
         game.MouseButton(900, 450, false);
         game.Tick(.016f);
@@ -514,16 +1158,43 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.Tick(.016f);
         Require(w.shotsFired == 1, "Letterbox input fired into gameplay");
         Capture(game, width, height, output / "02-farming-hud.bmp");
-        w.view = View::Map;
+        game.Key('m', true);
+        const Vec2 beforeTravel = w.PlayerPosition();
+        // Center of the fifth village on seed 42's full map, in logical canvas coordinates.
+        const Vec2 unvisitedClick = {971, 496};
+        const Vec2 landingClick = {437, 405};
+        Require(w.HasVisitedVillage(0) && !w.HasVisitedVillage(4),
+                "Only the starting village should count as visited at launch");
+        game.MouseButton(landingClick.x, landingClick.y, true);
+        game.MouseButton(landingClick.x, landingClick.y, false);
+        Require(w.view == View::Map && !w.CanFastTravel() &&
+                    GameWorld::Distance(w.PlayerPosition(), beforeTravel) < .001f,
+                "Map click travelled before a relay was restored");
         Capture(game, width, height, output / "03-random-map.bmp");
-        w.view = View::Explore;
+        game.Key('m', true);
+
+        GameWorld guarded(42);
+        guarded.Start();
+        guarded.SetPlayerPosition(guarded.RelayPosition(0) + Vec2{.9f, 0});
+        guarded.Update(0);
+        Require(guarded.nearby == guarded.relays[0], "Guarded relay test is out of range");
+        guarded.Interact();
+        Require(guarded.HasVisitedVillage(1), "Entering a village did not record the visit");
+        Require(!guarded.CanFastTravel(), "A guarded relay incorrectly unlocked travel");
         report << "PASS UI click consumption, short click, release, map fire reset, letterbox "
                   "rejection\n";
 
-        // Navigation/story checks intentionally isolate combat; boss damage is tested separately below.
+        // Isolate navigation and story progression from enemy damage and perk selection.
         w.scene.Clear<Enemy>();
         w.scene.Clear<Projectile>();
-        w.bossDefeated = true;
+        w.campReinforcements = false;
+        w.stats.perks = {true, true, true};
+        for (int step = 0;
+             step < 2000 && !(w.FacilityReady(0) && w.FacilityReady(1) && w.FacilityReady(2));
+             ++step)
+        {
+            w.Update(.1f);
+        }
         for (int i = 0; i < 3; ++i)
         {
             WalkTo(w, w.MemoryPosition(i));
@@ -534,55 +1205,203 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
             w.Interact();
             FinishDialogue(w);
             Require(w.restored[i], "Relay is not interactable on the random map");
+            if (i == 0)
+            {
+                Require(w.CanFastTravel(), "The first restored relay did not unlock travel");
+                Require(w.CanFastTravelTo(0) && w.CanFastTravelTo(1) && !w.CanFastTravelTo(4),
+                        "Travel eligibility did not match the player's visited villages");
+                guarded.restored = w.restored;
+                guarded.SetCaptainPosition(guarded.rooms[4]);
+                guarded.Update(0);
+                guarded.view = View::Map;
+                const Vec2 guardedOrigin = guarded.PlayerPosition();
+                Require(!guarded.TravelToVillage(4) && guarded.view == View::Map &&
+                            GameWorld::Distance(guarded.PlayerPosition(), guardedOrigin) < .001f,
+                        "Companion arrival unlocked travel for the player");
+                guarded.SetCaptainPosition(guardedOrigin);
+                for (int village = 0; village < PlanetRules::VillageCount; ++village)
+                {
+                    guarded.view = View::Explore;
+                    guarded.SetPlayerPosition(guarded.rooms[village] + Vec2{9, 0});
+                    guarded.Update(0);
+                    guarded.view = View::Map;
+                    Require(guarded.TravelToVillage(village),
+                            "A village had no safe arrival with its original enemies");
+                    for (const auto& enemy : guarded.scene.Actors<Enemy>())
+                    {
+                        Require(GameWorld::Distance(guarded.PlayerPosition(), enemy.Position()) >=
+                                    3,
+                                "Fast travel landed near an active enemy");
+                    }
+                }
+
+                game.Key('m', true);
+                const Vec2 beforeBlockedClick = w.PlayerPosition();
+                game.MouseButton(unvisitedClick.x, unvisitedClick.y, true);
+                game.MouseButton(unvisitedClick.x, unvisitedClick.y, false);
+                Require(w.view == View::Map &&
+                            GameWorld::Distance(w.PlayerPosition(), beforeBlockedClick) < .001f,
+                        "Clicking an unvisited village allowed fast travel");
+                game.MouseButton(720, 310, true);
+                game.MouseButton(720, 310, false);
+                Require(w.view == View::Map, "Clicking wilderness closed the map");
+                game.Pointer(landingClick.x, landingClick.y);
+                Capture(game, width, height, output / "03-fast-travel-unlocked.bmp");
+                const int shots = w.shotsFired;
+                game.MouseButton(landingClick.x, landingClick.y, true);
+                game.Tick(.016f);
+                game.MouseButton(landingClick.x, landingClick.y, false);
+                Require(w.view == View::Explore && w.shotsFired == shots &&
+                            GameWorld::Distance(w.PlayerPosition(), w.rooms[0]) < 8 &&
+                            GameWorld::Distance(w.PlayerPosition(), w.CaptainPosition()) < 1.5f &&
+                            w.Walkable(w.PlayerPosition()) && w.Walkable(w.CaptainPosition(), .15f),
+                        "Map click failed to bring the player and companion to the chosen village");
+                report
+                    << "PASS guarded relay, visited-only travel, all villages and safe map click\n";
+            }
         }
-        Require(w.quest == 2, "Three relays did not unlock the boss objective");
-        w.bossDefeated = false;
-        WalkTo(w, w.CorePosition(), 1.2f);
-        w.Interact();
-        Require(w.bossActive && !w.choicePending, "Boss did not gate the final story choice");
-        size_t count = w.scene.Actors<Enemy>().size();
-        w.BeginBoss();
-        Require(w.scene.Actors<Enemy>().size() == count, "Boss was spawned twice");
-        w.SetPlayerPosition(w.bossHome + GameWorld::Unproject({-110, 0}));
-        Require(w.Walkable(w.PlayerPosition()), "Boss test firing position is obstructed");
-        w.invulnerability = 100;
-        w.stats.weaponTier = 20;
-        w.aim = {1, 0};
-        game.SnapCamera();
-        Capture(game, width, height, output / "04-boss.bmp");
-        for (int i = 0; i < 1500 && !w.bossDefeated; ++i)
+        Require(w.phase == ChapterPhase::Warning && w.RestoredCount() == 3,
+                "Three actual facility activations did not start the survival warning");
+        w.invulnerability = 1000;
+        w.Update(3);
+        Require(w.phase == ChapterPhase::Survival, "Warning did not lead to the survival phase");
+        for (int i = 0; i < 250; ++i)
         {
-            w.firing = true;
-            w.Update(.016f);
+            w.Update(.1f);
         }
-        w.firing = false;
-        Require(w.bossDefeated && !w.bossActive && w.kills > 0,
-                "Actual projectiles did not defeat boss");
-        Require(!w.scene.Actors<Loot>().empty(), "Boss did not drop rewards");
-        w.BeginBoss();
-        Require(w.scene.Actors<Enemy>().empty(), "Defeated boss respawned");
-        w.SetPlayerPosition(w.CorePosition() + Vec2{1, 0});
-        w.trail.clear();
-        w.SetCaptainPosition(w.PlayerPosition() + Vec2{.5f, .5f});
-        w.Interact();
-        FinishDialogue(w);
-        Require(w.choicePending && w.view == View::Dialogue, "Post-boss choice did not open");
-        Capture(game, width, height, output / "05-choice.bmp");
-        GameWorld alternate = w;
-        alternate.Choose(1);
-        FinishDialogue(alternate);
-        Require(alternate.quest == 3 && alternate.choice == 1, "Gradual opening branch failed");
-        w.Choose(0);
-        FinishDialogue(w);
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "04-survival.bmp");
+        w.invulnerability = 0;
+        w.dashRemaining = 0;
+        w.DamagePlayer(9999);
+        Require(w.view == View::Defeat, "Survival damage did not defeat the player");
+        game.Key('r', true);
+        Require(w.phase == ChapterPhase::Warning && w.RestoredCount() == 3 &&
+                    w.view == View::Explore && w.ValidatePlanet(),
+                "Normal retry input lost restored settlements");
+        w.invulnerability = 1000;
+        w.Update(3);
+        for (int i = 0; i < 1810 && w.phase == ChapterPhase::Survival; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.phase == ChapterPhase::DepartureReady && w.scene.Actors<Enemy>().empty(),
+                "180-second survival did not unlock a safe departure");
         WalkTo(w, w.ShipPosition(), 2.4f);
         w.Interact();
-        Require(w.view == View::Ending, "Return to ship did not finish level one");
-        Capture(game, width, height, output / "06-ending.bmp");
-        report << "PASS random-map routes, companion, memories, relays, boss damage/reward, both "
-                  "choices\n";
+        Require(w.view == View::Ending && w.phase == ChapterPhase::Departing,
+                "Ship interaction did not complete the chapter");
+        Capture(game, width, height, output / "06-departure.bmp");
+        const int departingLevel = w.stats.level, departingScrap = w.stats.scrap;
+        game.Key(13, true);
+        game.Tick(0);
+        Require(w.planetIndex == 1 && w.view == View::Explore && w.stats.level == departingLevel &&
+                    w.stats.scrap == departingScrap && w.ValidateNavigation() && w.ValidatePlanet(),
+                ("Ship departure failed: planet=" + std::to_string(w.planetIndex) +
+                 " view=" + std::to_string((int)w.view) +
+                 " level=" + std::to_string(w.stats.level) + "/" + std::to_string(departingLevel) +
+                 " scrap=" + std::to_string(w.stats.scrap) + "/" + std::to_string(departingScrap) +
+                 " navigation=" + std::to_string(w.ValidateNavigation()) +
+                 " planetValid=" + std::to_string(w.ValidatePlanet()))
+                    .c_str());
+        Capture(game, width, height, output / "14-ruins-arrival.bmp");
+        game.Key('m', true);
+        Capture(game, width, height, output / "15-ruins-map.bmp");
+        game.Key('m', true);
+        report << "PASS real facility activation, 180-second survival, retry, ship and second "
+                  "planet\n";
 
         game.world = GameWorld(42);
         w.Start();
+        w.GainExperience(60);
+        game.Tick(0);
+        Require(w.view == View::Perks, "Normal level-up entry did not open the perk menu");
+        Capture(game, width, height, output / "16-perk-choice.bmp");
+        const int shotsBeforeChoice = w.shotsFired;
+        game.MouseButton(700, 320, true);
+        game.MouseButton(700, 320, false);
+        game.Tick(0);
+        Require(w.stats.perks[0] && w.view == View::Explore && w.shotsFired == shotsBeforeChoice,
+                "Perk click did not choose the perk or leaked a shot");
+        w.planet.harbor.complete = true;
+        w.stats.scrap = 30;
+        w.SetPlayerPosition(w.scene.Find(w.planet.harbor.terminal)->Position() +
+                            Vec2{0, PlanetRules::FacilityFrontOffset});
+        game.Key('e', true);
+        Require(w.view == View::Shop, "Workshop interaction did not open the shop");
+        Capture(game, width, height, output / "17-workshop.bmp");
+        game.Key('2', true);
+        Require(w.stats.weaponTier == 1 && w.stats.scrap == 18, "Workshop purchase input failed");
+        game.Key(27, true);
+        Require(w.view == View::Explore, "Closing the workshop did not restore exploration");
+
+        game.world = GameWorld(42);
+        w.Start();
+        w.scene.Clear<Enemy>();
+        w.stats.perks = {true, true, true};
+        for (int i = 0; i < 1000 && w.planet.recovery.stage != RecoveryStage::HandingOver; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.planet.recovery.stage == RecoveryStage::HandingOver,
+                "Recovery scene did not reach a visible handover");
+        w.SetPlayerPosition(w.rooms[1] + Vec2{0, 3});
+        w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "09-recovery-handover.bmp");
+        for (int i = 0; i < 1000 && w.planet.recovery.stage != RecoveryStage::Complete; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.planet.recovery.stage == RecoveryStage::Complete,
+                "Recovery scene did not reach the working water facility");
+        game.Tick(0);
+        Capture(game, width, height, output / "10-recovery-complete.bmp");
+        game.Key('j', true);
+        Capture(game, width, height, output / "11-recovery-journal.bmp");
+        game.Key('j', true);
+        game.Key(GlfwInput::Character(GLFW_KEY_TAB), true);
+        Require((w.planet.selectedProject == 1),
+                "Tab did not select the garden project through normal input");
+        for (int i = 0; i < 1500 && w.planet.garden.stage != GardenStage::Complete; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.planet.garden.stage == GardenStage::Complete,
+                "Garden preview failed to complete");
+        w.SetPlayerPosition(w.rooms[2] + Vec2{0, 3});
+        w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "12-garden-complete.bmp");
+        game.Key('j', true);
+        Capture(game, width, height, output / "13-garden-journal.bmp");
+        game.Key(GlfwInput::Character(GLFW_KEY_TAB), true);
+        Require(w.planet.selectedProject == 2 && w.view == View::Journal,
+                "Journal project selection did not preserve the current UI");
+        game.Key('j', true);
+
+        game.world = GameWorld(42);
+        w.Start();
+        w.stats.perks = {true, true, true};
+        for (int village = 0; village < PlanetRules::VillageCount; ++village)
+        {
+            w.SetPlayerPosition(w.rooms[village] +
+                                Vec2{0, village >= 1 && village <= 3 ? 2.f : -4.f});
+            w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
+            game.SnapCamera();
+            game.Tick(0);
+            Capture(game, width, height,
+                    output / ("20-village-" + std::to_string(village) + ".bmp"));
+        }
+        report << "PASS rendered all 5 regional architecture layouts\n";
+        game.world = GameWorld(42);
+        w.Start();
+        w.SetPlayerPosition(w.rooms[1]);
+        w.Update(0);
+        Require(w.HasVisitedVillage(1), "Retry setup did not register a visit");
         w.invulnerability = 0;
         w.DamagePlayer(9999);
         Require(w.view == View::Defeat && !w.firing, "Player death did not stop exploration");
@@ -590,13 +1409,19 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         uint32_t seed = w.mapSeed;
         game.Key('r', true);
         Require(w.view == View::Explore && w.mapSeed == seed && w.stats.level == 1 &&
-                    w.stats.weaponTier == 0 && w.kills == 0 && !w.bossActive && !w.bossDefeated &&
-                    w.scene.Actors<Loot>().empty() && w.scene.Actors<Projectile>().empty(),
+                    w.stats.weaponTier == 0 && w.kills == 0 && w.campReinforcements &&
+                    w.scene.Actors<Loot>().empty() && w.scene.Actors<Projectile>().empty() &&
+                    w.HasVisitedVillage(0) && !w.HasVisitedVillage(1),
                 "Retry leaked state or changed the requested seed");
-        glutReshapeWindow(1000, 740);
-        glutMainLoopEvent();
-        renderer.SetOutputSize(1000, 740);
-        Capture(game, 1000, 740, output / "08-resize.bmp");
+        GLFWwindow* window = glfwGetCurrentContext();
+        Require(window != nullptr, "Verification lost its GLFW OpenGL context");
+        glfwSetWindowSize(window, 1000, 740);
+        glfwPollEvents();
+        int framebufferWidth = 0, framebufferHeight = 0;
+        glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+        Require(framebufferWidth > 0 && framebufferHeight > 0, "Resized framebuffer is empty");
+        renderer.SetOutputSize(framebufferWidth, framebufferHeight);
+        Capture(game, framebufferWidth, framebufferHeight, output / "08-resize.bmp");
         report << "PASS defeat, same-seed clean retry, non-16:10 rendering\nALL CHECKS PASSED\n";
         return 0;
     }

@@ -3,6 +3,10 @@
 #include "GameWorld.h"
 #include "Renderer.h"
 #include "ActorRenderer.h"
+#include "SpriteSheet.h"
+#include "ModelRenderer.h"
+#include "Input.h"
+#include <set>
 
 class Game : public ActorRenderer
 {
@@ -13,7 +17,7 @@ public:
     void Tick(float dt);
     void Render();
     void Key(unsigned char key, bool down);
-    void Arrow(int key, bool down);
+    void Arrow(SpecialKey key, bool down);
     void Click(float x, float y);
     void Pointer(float x, float y);
     void MouseButton(float x, float y, bool down);
@@ -40,6 +44,15 @@ private:
 
     Renderer& renderer;
     Canvas canvas;
+    SpriteSheet protagonist;
+    SpriteSheet protagonistWalk;
+    std::unique_ptr<ModelLibrary> modelLibrary;
+    std::unique_ptr<ModelRenderer> modelRenderer;
+    std::map<ActorId, ActorId> modelAttachments;
+    std::set<ActorId> failedModels;
+    std::string modelSession;
+    uint64_t modelBindingRevision = uint64_t(-1);
+    bool modelsEnabled = false, modelsFailed = false;
     GLuint sky = 0, portraits = 0;
     Vec2 camera;
     float zoom = 1.08f, desiredZoom = 1.08f, typing = 0, arrival = 0;
@@ -49,9 +62,28 @@ private:
     Vec2 mouse = {900, 450};
     bool mouseHeld = false, mouseInside = false, shotPressed = false;
     Vec2 P(Vec2 grid, float z = 0) const;
+    Vec2 MoveInput() const;
+    void BeginWorld(GameWorld next);
+    void OnWorldReplaced(bool showArrival);
+    void KeyTitle(unsigned char key);
+    void KeyEnding(unsigned char key);
+    void KeyDefeat(unsigned char key);
+    void KeyUpgradeMenu(unsigned char key);
+    void KeyDialogue(unsigned char key);
+    void KeyExplore(unsigned char key);
     void Poly(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
     void Box(Vec2 p, float w, float d, float z, float h, Color top, Color left, Color right);
     void Draw(const Prop& actor) override;
+    void Draw(const ModelActor& actor) override;
+    void ToggleModels();
+    void ReloadModels();
+    void UpdateModelBindings();
+    bool HasModel(ActorId parent) const;
+    void UpdateCharacterModels(bool resetMotion = false);
+    void FaceRecoveryPartners();
+    ModelActor& AttachModel(ActorId parent, const ModelAssembly& assembly, float scale);
+    bool InView(const Actor& actor) const override;
+    void DrawTile(Vec2 position, int tile);
     void Draw(const Character& actor) override;
     void Draw(const Terrain& actor) override;
     void Draw(const SceneEffect& actor) override;
@@ -61,6 +93,7 @@ private:
     void Draw(const CombatText& actor) override;
     void Building(const Prop& prop);
     void DrawProp(const Prop& prop);
+    void DrawCitizenIndicators(const Prop& prop);
     void Person(Vec2 foot, int kind, float size, bool moving, float phase = 0);
     void Portrait(float x, float y, float w, float h, int kind);
     void WorldScene();
@@ -69,9 +102,20 @@ private:
     void DrawEnemyWarning(const Enemy& enemy);
     void DrawAimGuide();
     void CombatHUD();
+    void ChapterOverlay();
+    void UpgradeMenu();
     void Defeat();
     void HUD();
+    void HudLowHealthWarning();
+    void HudObjective();
+    void HudMinimap();
+    void HudObjectiveMarker();
+    void HudPlayer();
+    void HudSkills();
+    void HudNotices();
     void Map(float x, float y, float w, float h, bool full);
+    void MapScreen();
+    void PauseMenu();
     void Dialogue();
     void Journal();
     void Title();

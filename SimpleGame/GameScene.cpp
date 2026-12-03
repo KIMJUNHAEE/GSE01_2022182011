@@ -1,12 +1,10 @@
 #include "stdafx.h"
 #include "Game.h"
+#include "WorldPalette.h"
 #include <algorithm>
 #include <cmath>
 
-namespace
-{
-    const Color Teal(0x70d7c7), Gold(0xe8bd7b);
-}
+using namespace WorldPalette;
 
 void Game::Draw(const Prop& actor)
 {
@@ -15,11 +13,28 @@ void Game::Draw(const Prop& actor)
 
 void Game::Draw(const Enemy& actor)
 {
+    if (HasModel(actor.Id()))
+    {
+        return;
+    }
     DrawEnemy(actor);
 }
 
 void Game::Draw(const Character& actor)
 {
+    if (HasModel(actor.Id()))
+    {
+        return;
+    }
+    if (!actor.captain)
+    {
+        const Vec2 foot = P(actor.Position());
+        canvas.Ellipse(foot, 17 * zoom, 6 * zoom, Color(0x031419, .4f));
+        const int frame = actor.animation.Frame();
+        const SpriteSheet& sheet = frame == 0 ? protagonist : protagonistWalk;
+        sheet.Draw(canvas, frame == 0 ? 0 : frame - 1, foot, 80 * zoom, actor.animation.Flipped());
+        return;
+    }
     Person(P(actor.Position()), actor.captain ? 1 : 0, zoom,
            actor.captain ? world.captainWalking : world.walking, actor.captain ? 1.2f : 0.f);
 }
@@ -65,6 +80,10 @@ void Game::Draw(const SceneEffect& effect)
             break;
         case EffectKind::LandingPad:
         {
+            if (HasModel(effect.Id()))
+            {
+                break;
+            }
             // Landing pad rings and inset guide lights provide a readable arrival landmark.
             Vec2 pad = P(effect.Position());
             canvas.Ellipse(pad, 152 * zoom, 76 * zoom, Gold.Fade(.4f), false, 1.4f * zoom);

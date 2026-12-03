@@ -2,8 +2,10 @@
 #include "Renderer.h"
 #include "RenderStats.h"
 #include "ShaderLoader.h"
+#include "WindowMetrics.h"
 #include "Dependencies\stb_image.h"
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 Renderer::Renderer(int windowSizeX, int windowSizeY)
@@ -23,6 +25,7 @@ Renderer::~Renderer()
     glDeleteFramebuffers(1, &m_SceneFBO);
     glDeleteFramebuffers(2, m_BlurFBO);
     glDeleteTextures(1, &m_SceneColorTex);
+    glDeleteRenderbuffers(1, &m_SceneDepth);
     glDeleteTextures(2, m_BlurTex);
     if (!m_LoadedTextures.empty())
     {
@@ -132,9 +135,17 @@ void Renderer::CreateFramebuffers()
 {
     // Full-resolution target the normal scene gets drawn into.
     m_SceneColorTex = CreateRenderTexture(m_WindowSizeX, m_WindowSizeY);
+    m_SceneWidth = m_WindowSizeX;
+    m_SceneHeight = m_WindowSizeY;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &m_MaxTextureSize);
     glGenFramebuffers(1, &m_SceneFBO);
     glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFBO);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_SceneColorTex, 0);
+    glGenRenderbuffers(1, &m_SceneDepth);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_SceneDepth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, m_WindowSizeX, m_WindowSizeY);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_SceneDepth);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
     {
         std::cout << "Scene framebuffer is incomplete.. \n";
@@ -175,9 +186,9 @@ void Renderer::DrawFullscreenQuad(GLuint shader)
                           (void*)(sizeof(float) * 3));
 
     glDrawArrays(GL_TRIANGLES, 0, 6);
-    const char* label = shader == m_BlurShader ? "PostProcess/Blur"
+    const char* label = shader == m_BlurShader        ? "PostProcess/Blur"
                         : shader == m_CompositeShader ? "PostProcess/Composite"
-                                                       : "PostProcess/Other";
+                                                      : "PostProcess/Other";
     RenderStats::DrawCall(label, 1, RenderStats::FlushReason::Other);
 
     glDisableVertexAttribArray(attribPosition);
@@ -186,8 +197,54 @@ void Renderer::DrawFullscreenQuad(GLuint shader)
 
 void Renderer::BeginSceneCapture()
 {
+    ResizeSceneTarget();
     glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFBO);
-    glViewport(0, 0, m_WindowSizeX, m_WindowSizeY);
+    glViewport(0, 0, m_SceneWidth, m_SceneHeight);
+}
+
+CanvasView Renderer::View() const
+{
+    return CanvasView::Fit(m_OutputX, m_OutputY);
+}
+
+int Renderer::SceneWidth() const
+{
+    return m_SceneWidth;
+}
+
+int Renderer::SceneHeight() const
+{
+    return m_SceneHeight;
+}
+
+void Renderer::ResizeSceneTarget()
+{
+    // Keep the monitor's aspect ratio, with a bounded 1440p scene budget on 4K/ultrawide.
+    // HUD rendering still uses the native framebuffer. Resize only at a frame boundary.
+    const double scale =
+        (std::min)({1.0, 2560.0 / m_OutputX, 1440.0 / m_OutputY,
+                    double(m_MaxTextureSize) / m_OutputX, double(m_MaxTextureSize) / m_OutputY});
+    const int width = (std::max)(1, int(std::round(m_OutputX * scale)));
+    const int height = (std::max)(1, int(std::round(m_OutputY * scale)));
+    if (width == m_SceneWidth && height == m_SceneHeight)
+    {
+        return;
+    }
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_SceneColorTex);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_SceneDepth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFBO);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    {
+        throw std::runtime_error("Resized scene framebuffer is incomplete");
+    }
+    m_SceneWidth = width;
+    m_SceneHeight = height;
+    std::cout << "[Display] output " << m_OutputX << 'x' << m_OutputY << " / scene " << width << 'x'
+              << height << " / HUD native / adaptive aspect\n";
 }
 
 void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteStrength,
@@ -206,8 +263,8 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
     glBindFramebuffer(GL_FRAMEBUFFER, m_BlurFBO[0]);
     glViewport(0, 0, BLUR_TEX_SIZE, BLUR_TEX_SIZE);
     glBindTexture(GL_TEXTURE_2D, m_SceneColorTex);
-    glUniform2f(glGetUniformLocation(m_BlurShader, "u_TexelSize"), 1.f / m_WindowSizeX,
-                1.f / m_WindowSizeY);
+    glUniform2f(glGetUniformLocation(m_BlurShader, "u_TexelSize"), 1.f / m_SceneWidth,
+                1.f / m_SceneHeight);
     glUniform2f(glGetUniformLocation(m_BlurShader, "u_Direction"), 1.f, 0.f);
     DrawFullscreenQuad(m_BlurShader);
 
@@ -242,9 +299,6 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
     glViewport(0, 0, m_OutputX, m_OutputY);
     glClearColor(0.012f, 0.02f, 0.025f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
-    float scale = (std::min)((float)m_OutputX / m_WindowSizeX, (float)m_OutputY / m_WindowSizeY);
-    int vw = (int)(m_WindowSizeX * scale), vh = (int)(m_WindowSizeY * scale);
-    glViewport((m_OutputX - vw) / 2, (m_OutputY - vh) / 2, vw, vh);
 
     glUseProgram(m_CompositeShader);
     glActiveTexture(GL_TEXTURE0);

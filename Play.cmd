@@ -1,5 +1,11 @@
 @echo off
 setlocal
+for %%C in (Release Debug) do (
+    if exist "%~dp0out\msbuild\bin\x64\%%C\SimpleGame.exe" (
+        start "" /D "%~dp0out\msbuild\bin\x64\%%C" "%~dp0out\msbuild\bin\x64\%%C\SimpleGame.exe"
+        exit /b 0
+    )
+)
 if exist "%~dp0x64\Release\SimpleGame.exe" (
     start "" "%~dp0x64\Release\SimpleGame.exe"
     exit /b 0

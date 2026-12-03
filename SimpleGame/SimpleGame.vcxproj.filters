@@ -27,6 +27,12 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Input.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="UiKit.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="StoryText.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldPalette.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WindowMetrics.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="GlfwInput.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="stdafx.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -37,7 +43,11 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="RenderStats.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Monitoring.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="MonitorPublisher.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Canvas.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="SpriteAnimation.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="SpriteSheet.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="WorldMath.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Actor.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="ActorRenderer.h"><Filter>헤더 파일</Filter></ClInclude>
@@ -47,6 +57,15 @@
     <ClInclude Include="ShaderLoader.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Game.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="GameWorld.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Planet.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelMath.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelAsset.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelAnimation.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelLibrary.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelActor.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="ModelRenderer.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Dependencies\cgltf.h"><Filter>헤더 파일\Dependencies</Filter></ClInclude>
+    <ClInclude Include="Dependencies\json.hpp"><Filter>헤더 파일\Dependencies</Filter></ClInclude>
     <ClInclude Include="CombatTypes.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Dependencies\stb_image.h">
       <Filter>헤더 파일\Dependencies</Filter>
@@ -65,10 +84,14 @@
     <ClCompile Include="RenderStats.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="Monitoring.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="MonitorPublisher.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="stb_image_impl.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="Canvas.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="SpriteAnimation.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="SpriteSheet.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Actor.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="SceneGraph.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="WorldActors.cpp"><Filter>소스 파일</Filter></ClCompile>
@@ -80,8 +103,24 @@
     <ClCompile Include="Game.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameWorld.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="LevelOne.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="PlanetGeneration.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="PlanetSimulation.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelAsset.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelAnimation.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelLibrary.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelActor.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelRenderer.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="ModelVerification.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameModels.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="cgltf_impl.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Combat.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameCombat.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="StoryText.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameWorldDraw.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="RecoveryProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GardenProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="HarborProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameUI.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="PrototypeVerification.cpp"><Filter>소스 파일</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -105,6 +144,21 @@
     </None>
     <None Include="Resources\Textures\player.png">
       <Filter>리소스 파일\Textures</Filter>
+    </None>
+    <None Include="Resources\Textures\protagonist_sheet.png">
+      <Filter>리소스 파일\Textures</Filter>
+    </None>
+    <None Include="Resources\Textures\protagonist_walk32.png">
+      <Filter>리소스 파일\Textures</Filter>
+    </None>
+    <None Include="Resources\Textures\protagonist_idle_aseprite.png">
+      <Filter>리소스 파일\Textures</Filter>
+    </None>
+    <None Include="Resources\Textures\protagonist_walk_aseprite.png">
+      <Filter>리소스 파일\Textures</Filter>
+    </None>
+    <None Include="Resources\Art\Protagonist\protagonist_walk.aseprite">
+      <Filter>리소스 파일</Filter>
     </None>
     <None Include="Resources\Textures\player_walk1.png">
       <Filter>리소스 파일\Textures</Filter>
@@ -138,6 +192,9 @@
     </None>
     <None Include="Shaders\Canvas.vs"><Filter>소스 파일\Shaders</Filter></None>
     <None Include="Shaders\Canvas.fs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Shaders\Model.vs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Shaders\Model.fs"><Filter>소스 파일\Shaders</Filter></None>
+    <None Include="Resources\LowPolyBindings.json"><Filter>리소스 파일</Filter></None>
     <None Include="Resources\Textures\elysium_sky.png"><Filter>리소스 파일\Textures</Filter></None>
     <None Include="Resources\Textures\crew_portraits.png"><Filter>리소스 파일\Textures</Filter></None>
     <None Include="Resources\ArtNotes.txt"><Filter>리소스 파일</Filter></None>
