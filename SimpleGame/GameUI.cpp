@@ -5,6 +5,7 @@
 #include "StoryText.h"
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 // Every 2D overlay drawn above the world lives here: the in-game HUD and all modal screens.
 // Layout keeps the middle of the screen free; information sits in four corners:
@@ -100,11 +101,18 @@ namespace
     }
 } // namespace
 
-void Game::Portrait(float x, float y, float w, float h, int kind)
+void Game::Portrait(float x, float y, float w, float h, PortraitKind kind, float opacity)
 {
-    if (kind > 2)
+    if (kind == PortraitKind::Signal)
     {
-        canvas.Rect(x, y, w, h, Color(0x152f39));
+        canvas.Rect(x, y, w, h, Color(0x152f39, opacity));
+        if (world.planetIndex == 0)
+        {
+            const float size = (std::min)(w, h);
+            canvas.Texture(elysiumNavigation, x + (w - size) * .5f, y + (h - size) * .5f,
+                           size, size, Color(0xffffff, opacity));
+            return;
+        }
         Vec2 p = {x + w / 2, y + h * .46f};
         canvas.Glow(p, w * .45f, h * .4f, WorldPalette::Teal.Fade(.2f));
         canvas.Ellipse(p, w * .32f, h * .18f, WorldPalette::Teal.Fade(.55f), false);
@@ -112,9 +120,23 @@ void Game::Portrait(float x, float y, float w, float h, int kind)
         CenterText(p.x, y + h * .78f, L"SIGNAL", 10, WorldPalette::Teal);
         return;
     }
-    // Atlas thirds: 리브, 카엘, 주민. Keep the source proportions: crop from the bottom when the
-    // frame is wider than the panel (faces stay in view), or trim the sides when it is taller.
-    float u0 = kind / 3.f + .01f, u1 = (kind + 1) / 3.f - .01f;
+    if (kind >= PortraitKind::Sera)
+    {
+        // Clip inside each cell to leave room for texture filtering across atlas boundaries.
+        const int index = int(kind) - int(PortraitKind::Sera);
+        const float centerU = (index % 3 + .5f) / 3;
+        const float topV = 1.f - (index / 3) * .5f - .01f;
+        const float aspect = w / h;
+        const float cropWidth = (std::min)(.92f, .96f * aspect);
+        const float cropHeight = cropWidth / aspect;
+        canvas.TextureRegion(elysiumPortraits, x, y, w, h, centerU - cropWidth / 6,
+                             topV - cropHeight / 2, centerU + cropWidth / 6, topV,
+                             Color(0xffffff, opacity));
+        return;
+    }
+    // Keep the original crew crop for Liv, Kael, and general residents.
+    const int index = int(kind);
+    float u0 = index / 3.f + .01f, u1 = (index + 1) / 3.f - .01f;
     const float panelAspect = portraitAspect * (u1 - u0) * 3;
     const float visibleHeight = panelAspect / (w / h);
     float v0 = 0;
@@ -128,7 +150,7 @@ void Game::Portrait(float x, float y, float w, float h, int kind)
         u0 += trim;
         u1 -= trim;
     }
-    canvas.TextureRegion(portraits, x, y, w, h, u0, v0, u1, 1);
+    canvas.TextureRegion(portraits, x, y, w, h, u0, v0, u1, 1, Color(0xffffff, opacity));
 }
 
 void Game::Panel(float x, float y, float w, float h, float alpha)
@@ -184,26 +206,44 @@ void Game::HUD()
     HudRadio();
 }
 
-// Portrait atlas: 0 리브, 1 카엘, 2 villagers; 3 draws a signal icon for systems and records.
-int Game::PortraitKind(const std::wstring& speaker) const
+Game::PortraitKind Game::SpeakerPortrait(const std::wstring& speaker) const
 {
-    const auto has = [&](const wchar_t* name)
+    if (speaker == L"카엘")
     {
-        return speaker.find(name) != std::wstring::npos;
-    };
-    if (has(L"카엘"))
-    {
-        return 1;
+        return PortraitKind::Kael;
     }
-    if (has(L"리브"))
+    if (speaker == L"리브")
     {
-        return 0;
+        return PortraitKind::Liv;
     }
-    if (has(L"ORACLE") || has(L"기억") || has(L"문패"))
+    if (speaker == L"ORACLE" || speaker.find(L"기억") != std::wstring::npos ||
+        speaker.find(L"문패") != std::wstring::npos)
     {
-        return 3;
+        return PortraitKind::Signal;
     }
-    return 2;
+    if (world.planetIndex == 0)
+    {
+        // Match the full speaker label. Procedural residents can have similar names.
+        constexpr std::pair<std::wstring_view, PortraitKind> storyPortraits[] = {
+            {L"세라", PortraitKind::Sera},
+            {L"배달부 루나", PortraitKind::Luna},
+            {L"정비공 테오", PortraitKind::Theo},
+            {L"배달부 이안", PortraitKind::Ian},
+            {L"정원 배달부 이안", PortraitKind::Ian},
+            {L"재배 담당 미라", PortraitKind::Mira},
+            {L"미라", PortraitKind::Mira},
+            {L"보급관 레온", PortraitKind::Leon},
+            {L"레온", PortraitKind::Leon},
+        };
+        for (const auto& [name, portrait] : storyPortraits)
+        {
+            if (speaker == name)
+            {
+                return portrait;
+            }
+        }
+    }
+    return PortraitKind::Resident;
 }
 
 // 좌하단 위: 무전. Messages play one after another without pausing the game.
@@ -232,7 +272,7 @@ void Game::HudRadio()
     RoundRect(canvas, x, y, w, h, 12, Ink.Fade(.88f * a));
     RoundRect(canvas, x, y + 12, 3, h - 24, 1.5f, Info.Fade(a));
     RoundRect(canvas, x + pad, y + pad, portrait, portrait, 8, Raised.Fade(a));
-    Portrait(x + pad + 1, y + pad + 1, portrait - 2, portrait - 2, PortraitKind(line.speaker));
+    Portrait(x + pad + 1, y + pad + 1, portrait - 2, portrait - 2, SpeakerPortrait(line.speaker), a);
     const float live = .5f + .5f * std::sin(world.time * 8);
     canvas.Ellipse({textX + 4, y + pad + 8}, 3, 3, Info.Fade(a * live));
     canvas.Text(textX + 14, y + pad, line.speaker, 12, Accent.Fade(a), true);
@@ -391,7 +431,7 @@ void Game::HudPlayer()
     const float x = 32, y = 788, w = 384, h = 84;
     Card(canvas, x, y, w, h);
     RoundRect(canvas, x + 12, y + 12, 60, 60, 10, Raised);
-    Portrait(x + 14, y + 12, 56, 60, 0);
+    Portrait(x + 14, y + 12, 56, 60, PortraitKind::Liv);
     const float tx = x + 86, barW = w - 86 - 18;
     canvas.Text(tx, y + 12, L"리브", 16, Text, true);
     Tag(canvas, tx + canvas.Measure(L"리브", 16, true) + 10, y + 13,
@@ -507,7 +547,12 @@ void Game::Dialogue()
         return;
     }
     const auto& line = world.dialogue.front();
-    const int kind = PortraitKind(line.speaker);
+    const PortraitKind kind = SpeakerPortrait(line.speaker);
+    if (world.planetIndex == 0)
+    {
+        canvas.Rect(x + 23, y + 1, w - 46, 1, Info.Fade(.38f));
+        canvas.Rect(x + 23, y + 1, 128, 2, Accent.Fade(.8f));
+    }
     RoundRect(canvas, 102, 652, 128, 196, 12, Raised);
     Portrait(106, 656, 120, 188, kind);
     const float nameW = canvas.Measure(line.speaker, 16, true) + 28;
@@ -642,8 +687,14 @@ void Game::MapScreen()
 {
     const float x = 175, y = 92, w = 1090, h = 716;
     Modal(canvas, x, y, w, h);
-    canvas.Text(x + 40, y + 28, L"행성 지도", 24, Text, true);
-    canvas.Text(x + 40 + canvas.Measure(L"행성 지도", 24, true) + 14, y + 36,
+    const bool elysium = world.planetIndex == 0;
+    const float titleX = x + (elysium ? 85 : 40);
+    if (elysium)
+    {
+        canvas.Texture(elysiumNavigation, x + 36, y + 17, 44, 44);
+    }
+    canvas.Text(titleX, y + 28, L"행성 지도", 24, Text, true);
+    canvas.Text(titleX + canvas.Measure(L"행성 지도", 24, true) + 14, y + 36,
                 PlanetName(world.planetIndex), 14, Dim, true);
     const float cw = HintWidth(canvas, L"M", L"닫기");
     Hint(canvas, x + w - 40 - cw, y + 32, L"M", L"닫기");
@@ -659,9 +710,32 @@ void Game::MapScreen()
     RoundRect(canvas, x + w - 40 - sw, y + 76, sw, 26, 13, (travel ? Health : Dim).Fade(.16f));
     canvas.Text(x + w - 40 - sw + 10, TextTop(y + 89, 12), status, 12, travel ? Health : Sub, true);
 
-    // Map area: the same rectangle Game::Click uses for fast-travel hit tests.
-    RoundRect(canvas, 219, 228, 988, 442, 14, Ink.Fade(.7f));
-    Map(229, 240, 968, 418, true);
+    const auto map = UiLayout::FullMap(world.planetIndex);
+    RoundRect(canvas, map.x - 10, map.y - 12, map.w + 20, map.h + 24, 14, Ink.Fade(.7f));
+    Map(map.x, map.y, map.w, map.h, true);
+    if (elysium)
+    {
+        const int hoveredVillage = mouseInside ? MapVillageAt(mouse) : -1;
+        const int currentVillage = world.VillageAt(world.PlayerPosition());
+        const int focus = hoveredVillage >= 0 ? hoveredVillage : currentVillage;
+        constexpr float gap = 10;
+        constexpr int count = PlanetRules::VillageCount;
+        const float cardWidth = (map.w - gap * (count - 1)) / count;
+        const float cardHeight = cardWidth * 941 / 1672;
+        const float cardY = map.y + map.h + 17;
+        for (int village = 0; village < count; ++village)
+        {
+            const float cardX = map.x + village * (cardWidth + gap);
+            const bool highlighted = focus == village;
+            canvas.Rect(cardX - 1, cardY - 1, cardWidth + 2, cardHeight + 2,
+                        highlighted ? Info : Raised);
+            canvas.Texture(elysiumDistrictArt[village], cardX, cardY, cardWidth, cardHeight,
+                           highlighted ? Color() : Color(0xc3d4ef));
+            canvas.Rect(cardX, cardY + cardHeight - 25, cardWidth, 25, Ink.Fade(.88f));
+            Center(canvas, cardX + cardWidth * .5f, cardY + cardHeight - 20,
+                   world.monitoring.villages[village].name, 13, Text, true);
+        }
+    }
 
     const float ly = y + h - 46;
     Divider(canvas, x + 40, ly - 18, w - 80);
@@ -802,12 +876,11 @@ void Game::Ending()
     };
     for (int i = 0; i < 3; ++i)
     {
-        const float rowY = y + 322 + i * 28.f;
-        const float nameW = canvas.Measure(farewells[i].first, 13, true);
-        const float lineW = canvas.Measure(farewells[i].second, 14);
-        const float left = 720 - (nameW + 12 + lineW) * .5f;
-        canvas.Text(left, rowY + 1, farewells[i].first, 13, Info, true);
-        canvas.Text(left + nameW + 12, rowY, farewells[i].second, 14, Sub);
+        const float rowY = y + 316 + i * 32.f;
+        const float left = x + 112;
+        Portrait(left, rowY, 28, 28, SpeakerPortrait(farewells[i].first));
+        canvas.Text(left + 40, TextTop(rowY + 14, 13), farewells[i].first, 13, Info, true);
+        canvas.Text(left + 95, TextTop(rowY + 14, 14), farewells[i].second, 14, Sub);
     }
     Center(canvas, 720, y + 420, L"리브의 문양이 먼 유적 행성의 신호에 반응합니다.", 15, Text);
     Center(canvas, 720, y + 446, L"서명 'L'의 주인은 아직 모릅니다.", 13, Dim);

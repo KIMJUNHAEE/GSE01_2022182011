@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Game.h"
 #include "GlfwInput.h"
+#include "StoryText.h"
 #include "WindowMetrics.h"
 #include <windows.h>
 #include <filesystem>
@@ -1105,6 +1106,27 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
                 "Model reload lost attachments or changed home ownership");
         report << "PASS default LowPoly presentation, reset binding, F8 fallback and F7 reload\n";
         Capture(game, width, height, output / "01-title.bmp");
+
+        // Render each atlas cell using a real speaker label and the in-game dialogue card.
+        const std::pair<const char*, const Script*> portraitSamples[] = {
+            {"sera", &Story::SeraFirstMeeting}, {"luna", &Story::LunaBlocked},
+            {"theo", &Story::TeoIdle},         {"ian", &Story::IanWaiting},
+            {"mira", &Story::MiraWaiting},     {"leon", &Story::LeonBlocked},
+        };
+        for (const auto& [name, lines] : portraitSamples)
+        {
+            game.Tick(0);
+            w.dialogue.assign(lines->begin(), lines->end());
+            w.view = View::Dialogue;
+            game.Tick(0);
+            game.Key('e', true);
+            Capture(game, width, height, output / (std::string("30-portrait-") + name + ".bmp"));
+            w.dialogue.clear();
+            w.view = View::Title;
+        }
+        game.ClearInput();
+        report << "PASS rendered 6 named Elysium dialogue portraits\n";
+
         game.MouseButton(200, 610, true);
         game.MouseButton(200, 610, false);
         game.Tick(.016f);
@@ -1160,9 +1182,9 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         Capture(game, width, height, output / "02-farming-hud.bmp");
         game.Key('m', true);
         const Vec2 beforeTravel = w.PlayerPosition();
-        // Center of the fifth village on seed 42's full map, in logical canvas coordinates.
-        const Vec2 unvisitedClick = {971, 496};
-        const Vec2 landingClick = {437, 405};
+        // Settlement centers on seed 42's Elysium map, in logical canvas coordinates.
+        const Vec2 unvisitedClick = {936, 462};
+        const Vec2 landingClick = {475, 386};
         Require(w.HasVisitedVillage(0) && !w.HasVisitedVillage(4),
                 "Only the starting village should count as visited at launch");
         game.MouseButton(landingClick.x, landingClick.y, true);
@@ -1245,6 +1267,9 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
                 game.MouseButton(720, 310, true);
                 game.MouseButton(720, 310, false);
                 Require(w.view == View::Map, "Clicking wilderness closed the map");
+                game.MouseButton(320, 679, true);
+                game.MouseButton(320, 679, false);
+                Require(w.view == View::Map, "Clicking the district artwork triggered travel");
                 game.Pointer(landingClick.x, landingClick.y);
                 Capture(game, width, height, output / "03-fast-travel-unlocked.bmp");
                 const int shots = w.shotsFired;

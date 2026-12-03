@@ -54,6 +54,8 @@ private:
     uint64_t modelBindingRevision = uint64_t(-1);
     bool modelsEnabled = false, modelsFailed = false;
     GLuint sky = 0, portraits = 0;
+    GLuint elysiumPortraits = 0, elysiumNavigation = 0;
+    std::array<GLuint, PlanetRules::VillageCount> elysiumDistrictArt{};
     float portraitAspect = .6f; // width / height of one atlas third
     Vec2 camera;
     float zoom = 1.08f, desiredZoom = 1.08f, typing = 0, arrival = 0;
@@ -126,7 +128,21 @@ private:
     void DrawProp(const Prop& prop);
     void DrawCitizenIndicators(const Prop& prop);
     void Person(Vec2 foot, int kind, float size, bool moving, float phase = 0);
-    void Portrait(float x, float y, float w, float h, int kind);
+    enum class PortraitKind
+    {
+        Liv,
+        Kael,
+        Resident,
+        Signal,
+        // Row order of the Elysium atlas.
+        Sera,
+        Luna,
+        Theo,
+        Ian,
+        Mira,
+        Leon
+    };
+    void Portrait(float x, float y, float w, float h, PortraitKind kind, float opacity = 1);
     void WorldScene();
     void DrawEnemy(const Enemy& enemy);
     void DrawPlayerHitRing(const SceneEffect& effect);
@@ -145,7 +161,8 @@ private:
     void HudSkills();
     void HudNotices();
     void HudRadio();
-    int PortraitKind(const std::wstring& speaker) const;
+    PortraitKind SpeakerPortrait(const std::wstring& speaker) const;
+    int MapVillageAt(Vec2 point) const;
     void Map(float x, float y, float w, float h, bool full);
     void MapScreen();
     void PauseMenu();

@@ -2,6 +2,26 @@ STAR DRIFTER — generated art provenance
 Generated for this prototype using the built-in image_gen tool (not the API/CLI fallback).
 Characters and location names are provisional original designs for this project.
 
+5. Elysium illustrations and navigation UI (2026-12-03)
+Tool: built-in image generation. The in-project Elysium sky sets the environment style,
+and the crew atlas sets the portrait style. Both are preserved at their original paths.
+- Textures/elysium_npc_portraits.png is a 1536x1024 opaque atlas of six existing story NPCs.
+  Top row: Sera, Luna, Theo. Bottom row: Ian, Mira, Leon. The 512x512 cells use painted
+  anime linework, work clothes and petrol-blue backdrops. Sera takes her design from the
+  crew atlas's third panel. Other portrait details depict the characters' story roles:
+  courier satchels for Luna and Ian, mechanic goggles for Theo, a field apron for Mira
+  and a freight jacket for Leon. Used in dialogue and radio by speaker name, and in farewells.
+- Textures/elysium_landing.png, elysium_residential.png, elysium_garden.png,
+  elysium_harbor.png and elysium_spire.png are full-size 1672x941 opaque environment
+  paintings. Prompts show the Nomad on a rocky landing pad, the residential water tower
+  and common plaza, the Garden greenhouse and irrigation terraces, Black Harbor's freight
+  crane and stacked cargo, and the Spire's communications tower on a cliff. All use
+  blue mountain layers, planetary rings and sparse amber light. Used as district art
+  in the full Elysium map.
+- Textures/elysium_navigation.png is a transparent 1261x1247 navigation symbol: ice-blue
+  ringed planet, amber waypoint, no text. Used in the Elysium map heading and for system
+  and record speakers on Elysium.
+
 4. Current runtime protagonist animation (Aseprite-authored rebuild, 2026-10-20)
 Resources/Textures/protagonist_idle_aseprite.png
 Resources/Textures/protagonist_walk_aseprite.png

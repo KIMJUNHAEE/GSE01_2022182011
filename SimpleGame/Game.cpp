@@ -12,7 +12,7 @@ using namespace WorldPalette;
 
 namespace
 {
-    constexpr float FullMapX = 229, FullMapY = 240, FullMapWidth = 968, FullMapHeight = 418;
+    constexpr float FullMapMargin = 28.f;
 
     struct MapLayout
     {
@@ -53,25 +53,42 @@ namespace
 
 Game::Game(Renderer& r) : renderer(r)
 {
-    sky = renderer.LoadTexture("Resources/Textures/elysium_sky.png");
-    portraits = renderer.LoadTexture("Resources/Textures/crew_portraits.png");
+    const auto loadIllustration = [&](const char* path)
+    {
+        const GLuint texture = renderer.LoadTexture(path);
+        if (!texture)
+        {
+            throw std::runtime_error(std::string("Required illustration is missing: ") + path);
+        }
+        // Keep illustrations clean when rendered as small portraits or map cards.
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        return texture;
+    };
+    sky = loadIllustration("Resources/Textures/elysium_sky.png");
+    portraits = loadIllustration("Resources/Textures/crew_portraits.png");
+    elysiumPortraits = loadIllustration("Resources/Textures/elysium_npc_portraits.png");
+    elysiumNavigation = loadIllustration("Resources/Textures/elysium_navigation.png");
+    constexpr std::array<const char*, PlanetRules::VillageCount> districtPaths = {
+        "Resources/Textures/elysium_landing.png", "Resources/Textures/elysium_residential.png",
+        "Resources/Textures/elysium_garden.png", "Resources/Textures/elysium_harbor.png",
+        "Resources/Textures/elysium_spire.png",
+    };
+    for (size_t i = 0; i < districtPaths.size(); ++i)
+    {
+        elysiumDistrictArt[i] = loadIllustration(districtPaths[i]);
+    }
     const SpriteFrameGeometry heroGeometry{396, 267, 455};
     const bool spriteReady =
         protagonist.Load(renderer, "Resources/Textures/protagonist_idle_aseprite.png", 1, 1,
                          heroGeometry) &&
         protagonistWalk.Load(renderer, "Resources/Textures/protagonist_walk_aseprite.png", 8, 4,
                              heroGeometry);
-    if (!sky || !portraits || !spriteReady || !canvas.Ready())
+    if (!spriteReady || !canvas.Ready())
     {
-        throw std::runtime_error("Required art texture or Canvas is missing");
-    }
-    for (GLuint texture : {sky, portraits})
-    {
-        // Mipmaps keep large illustrations clean when drawn small (HUD portraits, low resolutions).
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glGenerateMipmap(GL_TEXTURE_2D);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        throw std::runtime_error("Required sprite texture or Canvas is missing");
     }
     // Portrait panels are cropped, never stretched, so the atlas may be replaced at any size.
     GLint atlasWidth = 0, atlasHeight = 0;
@@ -563,10 +580,7 @@ void Game::Click(float x, float y)
     }
     else if (world.view == View::Map && world.CanFastTravel())
     {
-        const auto layout =
-            LayoutMap(world.districts, FullMapX, FullMapY, FullMapWidth, FullMapHeight, 28);
-        const int village = world.VillageAt(layout.GridAt({x, y}));
-        if (world.TravelToVillage(village))
+        if (world.TravelToVillage(MapVillageAt(point)))
         {
             ClearInput();
             UpdateCharacterModels(true);
@@ -613,16 +627,29 @@ void Game::MouseButton(float x, float y, bool down)
     Click(x, y);
 }
 
+int Game::MapVillageAt(Vec2 point) const
+{
+    const auto bounds = UiLayout::FullMap(world.planetIndex);
+    if (!bounds.Contains(point))
+    {
+        return -1;
+    }
+    const auto layout = LayoutMap(world.districts, bounds.x, bounds.y, bounds.w, bounds.h,
+                                  FullMapMargin);
+    return world.VillageAt(layout.GridAt(point));
+}
+
 void Game::Map(float x, float y, float w, float h, bool full)
 {
     // Same marker language as the HUD: amber = 할 일, green = 완료, red = 위험, blue = 동료.
-    const auto layout = LayoutMap(world.districts, x, y, w, h, full ? 28.f : 7.f);
+    const auto layout = LayoutMap(world.districts, x, y, w, h, full ? FullMapMargin : 7.f);
     auto point = [&](Vec2 grid)
     {
         return layout.Point(grid);
     };
     const bool travel = full && world.CanFastTravel();
-    const int hovered = travel && mouseInside ? world.VillageAt(layout.GridAt(mouse)) : -1;
+    const int hovered = full && mouseInside && UiLayout::FullMap(world.planetIndex).Contains(mouse)
+                            ? world.VillageAt(layout.GridAt(mouse)) : -1;
     for (const auto& district : world.districts)
     {
         const int tile = district.kind;
@@ -633,9 +660,10 @@ void Game::Map(float x, float y, float w, float h, bool full)
                     : tile == 2 ? 0x2f4a3c  // garden
                                 : 0x34404f, // settlements
                     .95f);
-        if (district.kind == hovered && world.HasVisitedVillage(hovered))
+        if (district.kind == hovered)
         {
-            color = Ui::Accent.Fade(.45f);
+            color = travel && world.HasVisitedVillage(hovered) ? Ui::Accent.Fade(.45f)
+                                                               : Ui::Info.Fade(.35f);
         }
         canvas.Quad(point({district.x0 - .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y0 - .5f}),

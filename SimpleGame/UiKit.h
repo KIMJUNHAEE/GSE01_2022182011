@@ -269,6 +269,12 @@ namespace UiLayout
     // Title screen "start" button.
     constexpr Box TitleButton = {100, 581, 345, 67};
 
+    // The Elysium map reserves space beneath the route diagram for district art.
+    constexpr Box FullMap(int planetIndex)
+    {
+        return {229, 240, 968, planetIndex == 0 ? 368.f : 418.f};
+    }
+
     // Perk / workshop cards (three rows). The whole stride reacts, not only the drawn card.
     constexpr float CardLeft = 420, CardRight = 1020, CardTop = 280, CardStride = 100;
     constexpr float CardHeight = 86;
