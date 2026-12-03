@@ -157,6 +157,7 @@ void Game::Tick(float dt)
     {
         ClearInput();
     }
+    UpdateGrade(dt);
     if (lastDialogueSize != world.dialogue.size())
     {
         typing = 0;
@@ -166,6 +167,63 @@ void Game::Tick(float dt)
     {
         typing += dt * 42;
     }
+}
+
+// Screen tone follows the story: tense red during the chase, warm dawn at departure, cool teal on
+// the ruins, and a short brightening whenever a village comes back to life.
+Renderer::ColorGrade Game::TargetGrade() const
+{
+    Renderer::ColorGrade target;
+    target.saturation = 1.06f;
+    if (world.view == View::Title || world.view == View::Ending)
+    {
+        return target;
+    }
+    const auto set = [&](float r, float g, float b, float exposure, float saturation)
+    {
+        target.tintR = r;
+        target.tintG = g;
+        target.tintB = b;
+        target.exposure = exposure;
+        target.saturation = saturation;
+    };
+    if (world.planetIndex != 0)
+    {
+        set(.95f, 1.f, 1.05f, 1.f, .96f);
+    }
+    else if (world.phase == ChapterPhase::Warning || world.phase == ChapterPhase::Survival)
+    {
+        set(1.08f, .92f, .9f, .96f, .88f);
+    }
+    else if (world.phase == ChapterPhase::DepartureReady || world.phase == ChapterPhase::Departing)
+    {
+        set(1.07f, 1.01f, .92f, 1.05f, 1.04f);
+    }
+    if (world.stats.health < world.stats.MaxHealth() * .3f)
+    {
+        target.saturation *= .75f;
+    }
+    target.tintR += .06f * restorePulse;
+    target.tintG += .04f * restorePulse;
+    target.exposure += .08f * restorePulse;
+    return target;
+}
+
+void Game::UpdateGrade(float dt)
+{
+    if (world.RestoredCount() > lastRestored)
+    {
+        restorePulse = 1;
+    }
+    lastRestored = world.RestoredCount();
+    restorePulse = (std::max)(0.f, restorePulse - dt * .6f);
+    const auto target = TargetGrade();
+    const float k = 1 - std::exp(-dt * 2.5f);
+    grade.exposure += (target.exposure - grade.exposure) * k;
+    grade.saturation += (target.saturation - grade.saturation) * k;
+    grade.tintR += (target.tintR - grade.tintR) * k;
+    grade.tintG += (target.tintG - grade.tintG) * k;
+    grade.tintB += (target.tintB - grade.tintB) * k;
 }
 
 Vec2 Game::MoveInput() const
@@ -612,6 +670,7 @@ void Game::Render()
         canvas.FlushQueuedGlows();
     }
     canvas.Flush();
+    renderer.SetColorGrade(grade);
     renderer.EndSceneCaptureAndComposite(.25f, .27f, 0.f);
     if (world.view == View::Title)
     {

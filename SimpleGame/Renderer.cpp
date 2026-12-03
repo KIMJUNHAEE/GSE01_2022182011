@@ -204,6 +204,11 @@ void Renderer::BeginSceneCapture()
     glViewport(0, 0, m_SceneWidth, m_SceneHeight);
 }
 
+void Renderer::SetColorGrade(const ColorGrade& grade)
+{
+    m_Grade = grade;
+}
+
 void Renderer::SetSceneSamples(int samples)
 {
     GLint maximum = 0;
@@ -413,6 +418,10 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
     glUniform1f(glGetUniformLocation(m_CompositeShader, "u_BloomIntensity"), bloomIntensity);
     glUniform1f(glGetUniformLocation(m_CompositeShader, "u_VignetteStrength"), vignetteStrength);
     glUniform1f(glGetUniformLocation(m_CompositeShader, "u_VignetteBlur"), vignetteBlur);
+    glUniform1f(glGetUniformLocation(m_CompositeShader, "u_Exposure"), m_Grade.exposure);
+    glUniform1f(glGetUniformLocation(m_CompositeShader, "u_Saturation"), m_Grade.saturation);
+    glUniform3f(glGetUniformLocation(m_CompositeShader, "u_Tint"), m_Grade.tintR, m_Grade.tintG,
+                m_Grade.tintB);
 
     DrawFullscreenQuad(m_CompositeShader);
 

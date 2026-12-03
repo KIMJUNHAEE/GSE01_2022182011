@@ -57,6 +57,9 @@ private:
     float portraitAspect = .6f; // width / height of one atlas third
     Vec2 camera;
     float zoom = 1.08f, desiredZoom = 1.08f, typing = 0, arrival = 0;
+    Renderer::ColorGrade grade;
+    float restorePulse = 0;
+    int lastRestored = 0;
     bool keys[256] = {}, arrows[4] = {}, running = false, exitRequested = false;
     size_t lastDialogueSize = 0;
     float objectAlpha = 1;
@@ -64,6 +67,8 @@ private:
     bool mouseHeld = false, mouseInside = false, shotPressed = false;
     Vec2 P(Vec2 grid, float z = 0) const;
     Vec2 MoveInput() const;
+    Renderer::ColorGrade TargetGrade() const;
+    void UpdateGrade(float dt);
     void BeginWorld(GameWorld next);
     void OnWorldReplaced(bool showArrival);
     void KeyTitle(unsigned char key);
