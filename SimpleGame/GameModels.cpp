@@ -370,7 +370,9 @@ void Game::Draw(const ModelActor& actor)
             if (std::abs(player.x - foot.x) < halfWidth * zoom &&
                 player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
             {
-                opacity = .35f;
+                // Half transparent: the building stays readable, the outline shows Liv.
+                opacity = .5f;
+                playerOccluded = true;
             }
         }
         if (character || enemy || (prop && prop->kind == PropKind::Citizen))

@@ -21,6 +21,23 @@ namespace
 
 // Ground contact shadow: a dense core under the feet fading out radially, so characters and
 // buildings sit on the floor instead of floating on a hard-edged disc.
+// Liv's outline drawn above the building that hides her, so she is never lost behind walls.
+void Game::DrawOccludedPlayer()
+{
+    if (!playerOccluded || !world.PlayerActive())
+    {
+        return;
+    }
+    const Vec2 position = world.PlayerPosition();
+    const float pulse = .75f + .25f * std::sin(feedbackTime * 4);
+    const Color line = Teal.Fade(.75f * pulse);
+    canvas.Ellipse(P(position), 18 * zoom, 7 * zoom, Teal.Fade(.8f * pulse), false, 2 * zoom);
+    canvas.Ellipse(P(position, 34), 12 * zoom, 27 * zoom, Teal.Fade(.16f));
+    canvas.Ellipse(P(position, 34), 12 * zoom, 27 * zoom, line, false, 1.6f * zoom);
+    canvas.Ellipse(P(position, 70), 7 * zoom, 7 * zoom, Teal.Fade(.16f));
+    canvas.Ellipse(P(position, 70), 7 * zoom, 7 * zoom, line, false, 1.6f * zoom);
+}
+
 void Game::DrawFeedback()
 {
     for (const auto& image : afterimages)
@@ -344,7 +361,8 @@ void Game::DrawProp(const Prop& o)
         if (std::abs(player.x - s.x) < (o.Width() + o.Depth()) * 23 * zoom &&
             player.y > s.y - (o.h + 50) * zoom && player.y < s.y + 20 * zoom)
         {
-            objectAlpha = .35f;
+            objectAlpha = .5f;
+            playerOccluded = true;
         }
     }
     if (o.kind == PropKind::Habitat || o.kind == PropKind::Archive)
@@ -518,6 +536,7 @@ void Game::DrawCitizenIndicators(const Prop& prop)
 
 void Game::WorldScene()
 {
+    playerOccluded = false;
     world.scene.Draw(*this);
     const auto& recovery = world.planet.recovery;
     const auto* pump = world.scene.Find<Prop>(recovery.pump);
@@ -593,5 +612,6 @@ void Game::WorldScene()
                   12, Teal);
     }
     DrawFeedback();
+    DrawOccludedPlayer();
     DrawAimGuide();
 }

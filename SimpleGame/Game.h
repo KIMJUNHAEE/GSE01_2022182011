@@ -77,6 +77,7 @@ private:
     std::vector<Afterimage> afterimages;
     float shake = 0, hitFlash = 0, afterimageTimer = 0, feedbackTime = 0;
     Vec2 shakeOffset;
+    bool playerOccluded = false; // set while drawing when a building fades in front of Liv
     uint32_t effectSeed = 0x2545f491u;
     float restorePulse = 0;
     int lastRestored = 0;
@@ -91,6 +92,7 @@ private:
     void UpdateGrade(float dt);
     void UpdateFeedback(float dt);
     void DrawFeedback();
+    void DrawOccludedPlayer();
     float EffectRandom();
     void BeginWorld(GameWorld next);
     void OnWorldReplaced(bool showArrival);
