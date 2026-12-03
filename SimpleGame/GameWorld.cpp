@@ -40,8 +40,15 @@ GameWorld::GameWorld(uint32_t seed, int destination) : planetIndex(destination)
     {
         GenerateRuins();
     }
-    monitoring.Record(time, "world_created",
-                      L"행성 생성 완료 · 마을 5곳 / 주민 150명 / 주택 180채");
+    std::wstring summary = L"유적 행성 착륙지 생성 완료";
+    if (planetIndex == 0)
+    {
+        using namespace PlanetRules;
+        summary = L"행성 생성 완료 · 마을 " + std::to_wstring(VillageCount) + L"곳 / 주민 " +
+                  std::to_wstring(VillageCount * ResidentsPerVillage) + L"명 / 주택 " +
+                  std::to_wstring(VillageCount * HomesPerVillage) + L"채";
+    }
+    monitoring.Record(time, "world_created", summary);
 }
 
 void GameWorld::Move(Vec2 direction, float dt, bool running)
