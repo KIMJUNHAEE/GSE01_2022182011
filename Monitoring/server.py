@@ -81,7 +81,8 @@ def validate_snapshot(data):
     identifier(data.get("eventsTotal"), "eventsTotal")
     number(data.get("gameTime"), "gameTime", 0)
     integer(data.get("mapSeed"), "mapSeed", 0, 4294967295)
-    if data.get("view") not in {"title", "explore", "dialogue", "map", "journal", "pause", "ending", "defeat", "unknown"}:
+    if data.get("view") not in {"title", "explore", "dialogue", "map", "journal", "pause", "ending",
+                                "defeat", "perks", "shop", "unknown"}:
         raise ValueError("Unknown game view")
     counts = obj(data.get("counts"), "counts")
     for key in ("npcs", "npcsIncludingInactive", "mobs", "mobsIncludingInactive", "projectiles",
@@ -150,6 +151,29 @@ def validate_snapshot(data):
             for key in ("health", "maxHealth"):
                 if entity.get(key) is not None:
                     number(entity[key], key, 0)
+    # Optional sections added with the chapter/story/display checks; older builds omit them.
+    for key in ("chapter", "story", "display", "planet"):
+        if data.get(key) is not None:
+            obj(data[key], key)
+    chapter = data.get("chapter")
+    if chapter is not None:
+        if chapter.get("phase") not in {"restoring", "warning", "survival", "departureReady",
+                                        "departing", "ruins"}:
+            raise ValueError("Unknown chapter phase")
+        for project in array(chapter.get("projects"), "chapter.projects", 8):
+            obj(project, "project")
+            text(project.get("village"), "project.village")
+            text(project.get("stage"), "project.stage", 300)
+            for key in ("facilityComplete", "ready", "restored"):
+                flag(project.get(key), f"project.{key}")
+    story = data.get("story")
+    if story is not None:
+        for key in ("radio", "dialogue"):
+            line = story.get(key)
+            if line is not None:
+                obj(line, f"story.{key}")
+                text(line.get("speaker"), f"story.{key}.speaker", 64)
+                text(line.get("text"), f"story.{key}.text", 600)
     event_ids = set()
     for event in array(data.get("events"), "events", 256):
         obj(event, "event")

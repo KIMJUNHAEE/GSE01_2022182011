@@ -353,6 +353,19 @@ void Renderer::ResizeSceneTarget()
 void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteStrength,
                                            float vignetteBlur)
 {
+    auto& display = RenderStats::DisplayInfo();
+    display.outputWidth = m_OutputX;
+    display.outputHeight = m_OutputY;
+    display.sceneWidth = m_SceneWidth;
+    display.sceneHeight = m_SceneHeight;
+    display.samples = m_SceneSamples;
+    display.blurWidth = m_BlurWidth;
+    display.blurHeight = m_BlurHeight;
+    display.exposure = m_Grade.exposure;
+    display.saturation = m_Grade.saturation;
+    display.tintR = m_Grade.tintR;
+    display.tintG = m_Grade.tintG;
+    display.tintB = m_Grade.tintB;
     ResolveScene();
     glDisable(GL_BLEND);
     // Separable Gaussian blur of the captured scene, ping-ponged a few times

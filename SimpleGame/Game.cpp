@@ -736,6 +736,7 @@ void Game::Render()
         canvas.Fill(Ink.Fade(.28f));
         Haze haze;
         haze.strength = .45f;
+        RenderStats::DisplayInfo().haze = haze.strength;
         canvas.SetHaze(haze);
         if (modelRenderer)
         {

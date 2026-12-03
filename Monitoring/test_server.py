@@ -143,6 +143,44 @@ class StateTests(unittest.TestCase):
             json.loads('{"a":1,"a":2}', object_pairs_hook=unique_object)
 
 
+class UpdateCheckTests(unittest.TestCase):
+    def update_snapshot(self):
+        data = snapshot()
+        data["chapter"] = {"phase": "survival", "survivalRemaining": 95.5, "warningRemaining": 0,
+                           "selectedProject": 1, "guidedProject": 1, "pendingPerks": 0,
+                           "dashCooldown": 0, "perks": [True, False, False],
+                           "visitedVillages": [True, True, False, False, False],
+                           "projects": [{"id": 0, "village": "제7 주거구역", "stage": "급수 복구 완료",
+                                         "facilityComplete": True, "ready": True, "restored": True}]}
+        data["story"] = {"radio": {"speaker": "카엘", "text": "30초! 거의 다 왔어, 리브!"},
+                         "radioQueued": 1, "radioLinesPlayed": 9, "dialogue": None,
+                         "metSera": True, "kaelConversations": 2, "captainNearby": False,
+                         "captainAtShip": True, "captainToShip": 2.4, "survivalCallouts": 3,
+                         "memories": [True, False, False], "numberedResidentNames": 0}
+        data["display"] = {"outputWidth": 3840, "outputHeight": 2160, "sceneWidth": 3840,
+                           "sceneHeight": 2160, "samples": 4, "blurWidth": 320, "blurHeight": 180,
+                           "gameFont": True, "haze": .45, "exposure": .96, "saturation": .88,
+                           "tint": [1.08, .92, .9]}
+        return data
+
+    def test_perk_and_shop_views_are_accepted(self):
+        for view in ("perks", "shop"):
+            data = snapshot()
+            data["view"] = view
+            validate_snapshot(data)
+
+    def test_chapter_story_display_sections(self):
+        validate_snapshot(self.update_snapshot())
+        broken = self.update_snapshot()
+        broken["chapter"]["phase"] = "boss"
+        with self.assertRaises(ValueError):
+            validate_snapshot(broken)
+        broken = self.update_snapshot()
+        broken["story"]["radio"] = {"speaker": "", "text": "x"}
+        with self.assertRaises(ValueError):
+            validate_snapshot(broken)
+
+
 class HttpTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

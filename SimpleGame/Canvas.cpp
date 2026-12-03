@@ -33,6 +33,7 @@ void Canvas::LoadFonts()
 Canvas::Canvas()
 {
     LoadFonts();
+    RenderStats::DisplayInfo().gameFont = UsingGameFont();
     static_assert(std::is_standard_layout_v<MeshVertex> && std::is_standard_layout_v<Instance>);
     static_assert(sizeof(Vec2) == 2 * sizeof(float) && sizeof(Color) == 4 * sizeof(float));
     try

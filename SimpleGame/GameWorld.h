@@ -70,6 +70,7 @@ public:
     // Radio: 카엘's (and others') messages that play in the HUD without pausing the game.
     std::deque<DialogueLine> radio;
     float radioTime = 0;
+    int radioLinesPlayed = 0, kaelConversations = 0;
     std::deque<Vec2> trail;
     ActorId nearby = InvalidActor;
     bool walking = false, captainWalking = false;
@@ -218,6 +219,17 @@ public:
     float RadioDuration() const;
     // During the chase 카엘 stays at the Nomad charging the jump drive.
     bool CaptainAtShip() const;
+
+    bool MetSera() const
+    {
+        return metResident;
+    }
+
+    int SurvivalCalloutsPlayed() const
+    {
+        return survivalCallout;
+    }
+
     int RestoredCount() const;
     int VillageAt(Vec2 position) const;
     bool HasVisitedVillage(int village) const;

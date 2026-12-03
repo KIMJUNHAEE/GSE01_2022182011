@@ -363,6 +363,7 @@ void GameWorld::Radio(const std::vector<DialogueLine>& lines)
     for (const auto& line : lines)
     {
         radio.push_back(line);
+        ++radioLinesPlayed;
     }
     // Keep the queue short: stale chatter is worse than a skipped line.
     while (radio.size() > 8)
@@ -386,6 +387,7 @@ bool GameWorld::CaptainAtShip() const
 
 void GameWorld::TalkToKael()
 {
+    ++kaelConversations;
     std::wstring line;
     if (planetIndex != 0)
     {
