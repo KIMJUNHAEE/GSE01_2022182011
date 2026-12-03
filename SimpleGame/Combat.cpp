@@ -95,7 +95,7 @@ void GameWorld::DamagePlayer(float amount)
     Spawn(CombatText{PlayerPosition(), L"-" + std::to_wstring((int)amount), 0xff7277, 1});
     if (stats.health <= 0)
     {
-        monitoring.Record(time, "player_defeated", L"개척자가 쓰러졌습니다.",
+        monitoring.Record(time, "player_defeated", L"리브가 쓰러졌습니다.",
                           MonitoringVillageAt(*this, PlayerPosition()), InvalidActor, "danger");
         view = View::Defeat;
         firing = walking = captainWalking = false;

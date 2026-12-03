@@ -91,7 +91,7 @@ void GameWorld::Start()
     {
         runStarted = true;
         TrackVillageVisit();
-        monitoring.Record(time, "exploration_started", L"개척자가 탐사를 시작했습니다.", 0);
+        monitoring.Record(time, "exploration_started", L"리브가 탐사를 시작했습니다.", 0);
         quest = 1;
         Notify(L"엘리시움 탐사 · 마을 5곳과 주민 150명. M으로 지도와 다음 정착지를 확인하세요.");
         trail.clear();
@@ -464,7 +464,7 @@ void GameWorld::Interact()
             recovery.playerHelped = true;
             recovery.interactionTime += 5;
             Notify(L"부품 조립을 도왔다. 수리 작업 5초 단축");
-            monitoring.Record(time, "repair_assisted", L"개척자가 테오의 수리를 도왔습니다.",
+            monitoring.Record(time, "repair_assisted", L"리브가 테오의 수리를 도왔습니다.",
                               1, p.Id());
         }
         else
@@ -553,7 +553,7 @@ void GameWorld::Interact()
                            L"보낼 수 없죠."},
                  {L"선장 · 카엘",
                   L"끊어진 중계기 세 곳을 살리면, 사람들이 서로의 목소리를 들을 수 있을 거야."},
-                 {L"기억을 잃은 개척자",
+                 {L"리브",
                   L"제 과거는 기억나지 않아요. 그래도… 지금 누구를 돕고 싶은지는 알겠어요."}});
         }
         else if (quest >= 3)
@@ -606,7 +606,7 @@ void GameWorld::Interact()
             Say({{L"도시 통신", L"…들리나요? 저는 남쪽 주거구역에 있어요. 아직 여기 살아 있어요."},
                  {L"카엘",
                   L"저 한마디를 기다린 사람들이 있었겠지. 이제 중앙 관리자를 만나러 가자."},
-                 {L"개척자",
+                 {L"리브",
                   L"잠깐… 이 신호, 어디선가 들은 것 같아요. 제 손의 문양이 빛나고 있어요."}});
         }
     }
@@ -638,7 +638,7 @@ void GameWorld::Interact()
             choicePending = true;
             Say({{L"관리자 · ORACLE", L"통신 제한은 시민을 지키기 위한 조치였습니다. 자유로운 "
                                       L"이동에는 위험이 따릅니다."},
-                 {L"개척자", L"아무것도 선택할 수 없다면, 안전하다는 말은 누구를 위한 건가요?"},
+                 {L"리브", L"아무것도 선택할 수 없다면, 안전하다는 말은 누구를 위한 건가요?"},
                  {L"카엘", L"우리가 이곳의 내일을 대신 살아 줄 수는 없어. 주민들에게 어떤 길을 "
                            L"열어 줄까?"}});
         }
@@ -694,7 +694,7 @@ void GameWorld::Choose(int option)
                                   : L"주민 주도의 단계적 개방을 선택했습니다.",
                       4);
     quest = 3;
-    Say({{L"개척자",
+    Say({{L"리브",
           option == 0
               ? L"문을 열어 주세요. 위험을 함께 논의할 의회도, 주민들 스스로 만들 수 있도록."
               : L"생명 유지 장치는 지켜 주세요. 문을 여는 순서와 속도는 각 구역의 주민이 "

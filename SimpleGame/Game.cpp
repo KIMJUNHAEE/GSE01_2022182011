@@ -1184,7 +1184,7 @@ void Game::HUD()
     // Crew cards: protagonist and one captain, matching the reduced design scope.
     Panel(42, 788, 246, 73, .85f);
     Portrait(54, 801, 43, 49, 0);
-    canvas.Text(109, 796, L"개척자  Lv." + std::to_wstring(world.stats.level), 16, White, true);
+    canvas.Text(109, 796, L"리브  Lv." + std::to_wstring(world.stats.level), 16, White, true);
     canvas.Text(109, 819,
                 L"HP " + std::to_wstring((int)world.stats.health) + L" / " +
                     std::to_wstring((int)world.stats.MaxHealth()),
@@ -1260,7 +1260,7 @@ void Game::Dialogue()
                : (line.speaker.find(L"세라") != std::wstring::npos ||
                   line.speaker.find(L"주민") != std::wstring::npos)
                    ? 2
-                   : (line.speaker.find(L"개척자") != std::wstring::npos ? 0 : 3);
+                   : (line.speaker.find(L"리브") != std::wstring::npos ? 0 : 3);
     Portrait(101, 641, 123, 189, kind);
     canvas.Text(253, 645, line.speaker, 18, Gold, true);
     canvas.Line({254, 678}, {1315, 678}, Muted.Fade(.2f));
