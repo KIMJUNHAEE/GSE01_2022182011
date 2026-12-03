@@ -29,6 +29,7 @@
   <ItemGroup>
     <ClInclude Include="Input.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="UiKit.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldPalette.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="WindowMetrics.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="GlfwInput.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="stdafx.h">

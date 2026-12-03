@@ -1,12 +1,14 @@
 #include "stdafx.h"
 #include "Game.h"
+#include "UiKit.h"
+#include "WorldPalette.h"
 #include <algorithm>
 #include <cmath>
 
+using namespace WorldPalette;
+
 namespace
 {
-    const Color Ink(0x08151c), White(0xe9eee6), Muted(0x879b9f), Teal(0x70d7c7);
-    const Color Gold(0xe8bd7b), Red(0xf17d7c), Purple(0xb5a4ff), Green(0x78e3aa);
     constexpr float Pi = 3.14159265f;
 
     Color LootColor(LootKind kind)
@@ -196,7 +198,7 @@ void Game::Draw(const CombatText& text)
 void Game::DrawAimGuide()
 {
     if (world.PlayerActive() && mouseInside && world.view == View::Explore &&
-        !(mouse.x > 1180 && mouse.y < 226))
+        !UiLayout::OverMinimap(mouse))
     {
         Vec2 origin = P(world.PlayerPosition(), 24);
         for (float distance = 38; distance < world.stats.Range(); distance += 20)

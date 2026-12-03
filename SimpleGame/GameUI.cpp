@@ -213,7 +213,7 @@ void Game::HUD()
 
     // ── 우상단: 미니맵 · 자원 ────────────────────────────────────────────
     {
-        // Stays inside x > 1180, y < 226: clicks there open the full map.
+        // Stays inside UiLayout::OverMinimap: clicks there open the full map.
         const float x = 1190, y = 28, w = 216, h = 196;
         Card(canvas, x, y, w, h);
         Map(x + 8, y + 8, w - 16, 150, false);
@@ -364,7 +364,7 @@ void Game::CombatHUD()
         Bar(canvas, x + 18, y + 40, w - 36, 10, enemy.health / enemy.maxHealth, Danger,
             Color(0x3a2230));
     }
-    if (mouseInside && world.view == View::Explore && !(mouse.x > 1180 && mouse.y < 226))
+    if (mouseInside && world.view == View::Explore && !UiLayout::OverMinimap(mouse))
     {
         const bool inRange =
             GameWorld::Distance(mouse, P(world.PlayerPosition(), 24)) <= world.stats.Range() * zoom;
@@ -390,14 +390,15 @@ void Game::Dialogue()
         canvas.Text(116, 646, L"이 도시의 내일을 여는 방법", 20, Text, true);
         canvas.Text(116, 676, L"어떤 선택도 남은 문제를 없애지는 못합니다. 결정권은 주민에게 돌아갑니다.",
                     12, Sub);
-        // Hit areas match Game::Click: rows 699–755 and 765–821.
+        // Rows come from UiLayout::Choice, the same areas Game::Click reacts to.
         const wchar_t* options[] = {L"지금 문을 열고, 주민 의회에 도시의 결정권을 돌려준다.",
                                     L"생명 유지 장치를 지키며, 주민 투표로 구역을 하나씩 개방한다."};
         for (int i = 0; i < 2; ++i)
         {
-            const float oy = 699 + i * 66.f;
-            const bool hover = mouse.x > 120 && mouse.x < 1320 && mouse.y >= oy && mouse.y < oy + 56;
-            RoundRect(canvas, 114, oy, 1212, 56, 12, hover ? Hover : Raised);
+            const auto row = UiLayout::Choice(i);
+            const float oy = row.y;
+            const bool hover = row.Contains(mouse);
+            RoundRect(canvas, row.x - 6, oy, row.w + 12, row.h, 12, hover ? Hover : Raised);
             if (hover)
             {
                 RoundRect(canvas, 114, oy + 12, 4, 32, 2, Accent);
@@ -651,14 +652,18 @@ void Game::Title()
     canvas.Text(107, 462, L"기억을 잃어도, 내일은 선택할 수 있다.", 23, Text);
     canvas.Text(108, 510, ChapterLabel(0), 14, Sub);
 
-    // Button matches the click area in Game::Click (100–445, 581–648).
-    const bool hover = mouse.x >= 100 && mouse.x <= 445 && mouse.y >= 581 && mouse.y <= 648;
-    RoundRect(canvas, 106, 587, 338, 67, 14, Color(0x000000, .3f));
-    RoundRect(canvas, 106, 581, 338, 67, 14, hover ? Color(0xffd77f) : Accent);
-    canvas.Text(132, TextTop(614, 22), world.quest > 0 ? L"여정 계속" : L"여정 시작", 22, Ink, true);
+    // Drawn exactly on the area Game::Click reacts to.
+    const auto button = UiLayout::TitleButton;
+    const float mid = button.y + button.h * .5f;
+    const bool hover = button.Contains(mouse);
+    RoundRect(canvas, button.x, button.y + 6, button.w, button.h, 14, Color(0x000000, .3f));
+    RoundRect(canvas, button.x, button.y, button.w, button.h, 14, hover ? Color(0xffd77f) : Accent);
+    canvas.Text(button.x + 26, TextTop(mid, 22), world.quest > 0 ? L"여정 계속" : L"여정 시작", 22,
+                Ink, true);
     const float ew = canvas.Measure(L"ENTER", 12, true) + 16;
-    RoundRect(canvas, 420 - ew, 602, ew, 24, 6, Ink.Fade(.85f));
-    canvas.Text(428 - ew, TextTop(614, 12), L"ENTER", 12, Accent, true);
+    const float ex = button.x + button.w - 24 - ew;
+    RoundRect(canvas, ex, mid - 12, ew, 24, 6, Ink.Fade(.85f));
+    canvas.Text(ex + 8, TextTop(mid, 12), L"ENTER", 12, Accent, true);
 
     float hx = 108;
     for (const auto& item : std::vector<HintItem>{{L"WASD", L"이동"}, {L"좌클릭", L"사격"},

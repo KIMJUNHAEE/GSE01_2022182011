@@ -175,6 +175,7 @@
   <ItemGroup>
     <ClInclude Include="Input.h" />
     <ClInclude Include="UiKit.h" />
+    <ClInclude Include="WorldPalette.h" />
     <ClInclude Include="WindowMetrics.h" />
     <ClInclude Include="GlfwInput.h" />
     <ClInclude Include="Renderer.h" />

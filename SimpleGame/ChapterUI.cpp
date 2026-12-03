@@ -81,14 +81,14 @@ void Game::UpgradeMenu()
                           stats.weaponTier >= PlayerStats::MaxWeaponTier, stats.supplies >= 3};
     const wchar_t* maxedLabel[] = {L"체력 가득", L"최대 강화", L"최대 보유"};
 
-    // Card rows match Game::Click: x 420–1020, y 280 + i·100.
-    for (int i = 0; i < 3; ++i)
+    // Card rows come from UiLayout, the same areas Game::Click reacts to.
+    for (int i = 0; i < UiLayout::CardCount; ++i)
     {
-        const float cx = 420, cy = 280 + i * 100.f, cw = 600, ch = 86;
+        const auto area = UiLayout::CardHitArea(i);
+        const float cx = area.x, cy = area.y, cw = area.w, ch = UiLayout::CardHeight;
         const bool owned = perks && stats.perks[i];
         const bool blocked = owned || (!perks && (maxed[i] || stats.scrap < costs[i]));
-        const bool hover = !blocked && mouse.x >= 420 && mouse.x <= 1020 && mouse.y >= cy &&
-                           mouse.y < cy + 100;
+        const bool hover = !blocked && area.Contains(mouse);
         RoundRect(canvas, cx, cy, cw, ch, 14, hover ? Hover : Raised.Fade(blocked ? .5f : 1.f));
         if (hover)
         {

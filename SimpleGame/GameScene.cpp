@@ -1,12 +1,10 @@
 #include "stdafx.h"
 #include "Game.h"
+#include "WorldPalette.h"
 #include <algorithm>
 #include <cmath>
 
-namespace
-{
-    const Color Teal(0x70d7c7), Gold(0xe8bd7b);
-}
+using namespace WorldPalette;
 
 void Game::Draw(const Prop& actor)
 {

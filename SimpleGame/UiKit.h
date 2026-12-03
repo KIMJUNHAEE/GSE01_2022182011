@@ -244,3 +244,62 @@ namespace Ui
         c.Rect(x, y, w, 1, Color(0xffffff, .08f));
     }
 } // namespace Ui
+
+// Hit areas shared by drawing code and input code. A screen element and the area that reacts to
+// the mouse must come from the same numbers, otherwise "what you see" and "what you click" drift.
+namespace UiLayout
+{
+    struct Box
+    {
+        float x, y, w, h;
+
+        bool Contains(Vec2 p) const
+        {
+            return p.x >= x && p.x <= x + w && p.y >= y && p.y < y + h;
+        }
+    };
+
+    // Top-right minimap: clicking opens the full map, and aiming/firing is ignored there.
+    constexpr float MinimapLeft = 1180, MinimapBottom = 226;
+
+    inline bool OverMinimap(Vec2 p)
+    {
+        return p.x > MinimapLeft && p.y < MinimapBottom;
+    }
+
+    // Title screen "start" button.
+    constexpr Box TitleButton = {100, 581, 345, 67};
+
+    // Dialogue choices (two rows).
+    constexpr float ChoiceLeft = 120, ChoiceRight = 1320, ChoiceTop = 699;
+    constexpr float ChoiceStride = 66, ChoiceHeight = 56;
+
+    inline Box Choice(int index)
+    {
+        return {ChoiceLeft, ChoiceTop + index * ChoiceStride, ChoiceRight - ChoiceLeft,
+                ChoiceHeight};
+    }
+
+    // Perk / workshop cards (three rows). The whole stride reacts, not only the drawn card.
+    constexpr float CardLeft = 420, CardRight = 1020, CardTop = 280, CardStride = 100;
+    constexpr float CardHeight = 86;
+    constexpr int CardCount = 3;
+
+    inline Box CardHitArea(int index)
+    {
+        return {CardLeft, CardTop + index * CardStride, CardRight - CardLeft, CardStride};
+    }
+
+    // Index of the card under p, or -1.
+    inline int CardAt(Vec2 p)
+    {
+        for (int i = 0; i < CardCount; ++i)
+        {
+            if (CardHitArea(i).Contains(p))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+} // namespace UiLayout
