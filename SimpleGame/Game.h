@@ -126,6 +126,7 @@ private:
     void Paragraph(float x, float y, const std::wstring& text, float width, int size, Color color,
                    float lineHeight);
     void Marker(Vec2 p, Color color, float size = 7);
+    void SoftShadow(Vec2 foot, float rx, float ry, float strength = 1);
     void CenterText(float x, float y, const std::wstring& text, int size, Color color,
                     bool bold = false);
 };

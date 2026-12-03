@@ -375,7 +375,7 @@ void Game::Draw(const ModelActor& actor)
         }
         if (character || enemy || (prop && prop->kind == PropKind::Citizen))
         {
-            canvas.Ellipse(P(actor.Position()), 18 * zoom, 6 * zoom, Color(0x031419, .4f));
+            SoftShadow(P(actor.Position()), 18 * zoom, 6 * zoom);
         }
         modelRenderer->Draw(actor, P(actor.Position()), zoom, canvas, opacity);
         // Indicators must be submitted after the mesh, otherwise the model covers them.

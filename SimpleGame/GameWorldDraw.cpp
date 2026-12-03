@@ -19,6 +19,15 @@ namespace
     }
 } // namespace
 
+// Ground contact shadow: a dense core under the feet fading out radially, so characters and
+// buildings sit on the floor instead of floating on a hard-edged disc.
+void Game::SoftShadow(Vec2 foot, float rx, float ry, float strength)
+{
+    const Color shade(0x031419);
+    canvas.Glow(foot, rx * 1.45f, ry * 1.45f, shade.Fade(.42f * strength));
+    canvas.Ellipse(foot, rx * .55f, ry * .55f, shade.Fade(.22f * strength));
+}
+
 void Game::Poly(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color)
 {
     canvas.Quad(a, b, c, d, color.Fade(objectAlpha));
@@ -265,7 +274,7 @@ void Game::Person(Vec2 foot, int kind, float scale, bool moving, float phase)
     Color coat = kind == 0 ? Color(0xc9d5d4) : kind == 1 ? Color(0xa78358) : Color(0x688983);
     Color shadow = kind == 0 ? Color(0x6e8994) : kind == 1 ? Color(0x635448) : Color(0x3a555b);
     Color accent = kind == 0 ? Teal : Gold;
-    canvas.Ellipse(v(1, 0), 17 * scale, 6 * scale, Color(0x031419, .4f));
+    SoftShadow(v(1, 0), 17 * scale, 6 * scale);
     canvas.Line(v(-5, -19), v(-6 + walk * 3, -2), Color(0x15242f), 6 * scale);
     canvas.Line(v(5, -18), v(6 - walk * 3, -2), Color(0x263a44), 6 * scale);
     canvas.Line(v(-6 + walk * 3, -2), v(-2 + walk * 3, -2), Color(0xabbcbd), 2 * scale);

@@ -29,7 +29,7 @@ void Game::Draw(const Character& actor)
     if (!actor.captain)
     {
         const Vec2 foot = P(actor.Position());
-        canvas.Ellipse(foot, 17 * zoom, 6 * zoom, Color(0x031419, .4f));
+        SoftShadow(foot, 17 * zoom, 6 * zoom);
         const int frame = actor.animation.Frame();
         const SpriteSheet& sheet = frame == 0 ? protagonist : protagonistWalk;
         sheet.Draw(canvas, frame == 0 ? 0 : frame - 1, foot, 80 * zoom, actor.animation.Flipped());
@@ -72,9 +72,10 @@ void Game::Draw(const SceneEffect& effect)
                 if (o.kind != PropKind::Memory && o.kind != PropKind::Citizen)
                 {
                     Vec2 s = P(effect.Position());
-                    canvas.Ellipse(s + Vec2{o.h * .24f * zoom, 7 * zoom},
-                                   (o.Width() * 26 + o.h * .22f) * zoom,
-                                   (o.Depth() * 13 + 10) * zoom, Color(0x061216, .27f));
+                    // Offset toward the light's far side and stretched by height.
+                    SoftShadow(s + Vec2{o.h * .24f * zoom, 7 * zoom},
+                               (o.Width() * 26 + o.h * .22f) * zoom, (o.Depth() * 13 + 10) * zoom,
+                               .7f);
                 }
             }
             break;

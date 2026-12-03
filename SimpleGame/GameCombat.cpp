@@ -44,7 +44,7 @@ void Game::DrawEnemy(const Enemy& enemy)
     Vec2 body = P(enemy.Position(), 27.f + hover);
     Color shell = enemy.flash > 0 ? White : Color(0x425362);
     const Color energy = Red;
-    canvas.Ellipse(foot, 23 * size * zoom, 10 * size * zoom, Ink.Fade(.68f));
+    SoftShadow(foot, 23 * size * zoom, 10 * size * zoom, 1.2f);
     canvas.QueueGlow(body, 27 * size * zoom, 23 * size * zoom, energy.Fade(.16f));
     if (enemy.kind == EnemyKind::Sentry)
     {
