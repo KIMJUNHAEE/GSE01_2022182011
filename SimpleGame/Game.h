@@ -106,6 +106,13 @@ private:
     void UpgradeMenu();
     void Defeat();
     void HUD();
+    void HudLowHealthWarning();
+    void HudObjective();
+    void HudMinimap();
+    void HudObjectiveMarker();
+    void HudPlayer();
+    void HudSkills();
+    void HudNotices();
     void Map(float x, float y, float w, float h, bool full);
     void MapScreen();
     void PauseMenu();

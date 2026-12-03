@@ -146,14 +146,22 @@ void Game::Paragraph(float x, float y, const std::wstring& text, float width, in
     Lines(canvas, x, y, Wrap(canvas, text, width, size), size, color, lineHeight);
 }
 
+// Layout keeps the middle of the screen free; information sits in four corners.
 void Game::HUD()
 {
-    const bool firstPlanet = world.planetIndex == 0;
-    const bool restoring = firstPlanet && world.phase == ChapterPhase::Restoring;
-    const bool exploring = world.view == View::Explore;
-    const auto& stats = world.stats;
-    const float hpRatio = Clamp01(stats.health / stats.MaxHealth());
+    HudLowHealthWarning();
+    HudObjective();
+    HudMinimap();
+    HudObjectiveMarker();
+    HudPlayer();
+    HudSkills();
+    HudNotices();
+}
 
+// 체력 30% 미만: 화면 가장자리 붉은 경고
+void Game::HudLowHealthWarning()
+{
+    const float hpRatio = Clamp01(world.stats.health / world.stats.MaxHealth());
     // Low health: a pulsing red edge is understood instantly, without reading a number.
     if (hpRatio < .3f && world.PlayerActive())
     {
@@ -173,85 +181,93 @@ void Game::HUD()
                         band);
         }
     }
+}
 
-    // ── 좌상단: 지금 할 일 ───────────────────────────────────────────────
+// 좌상단: 지금 할 일
+void Game::HudObjective()
+{
+    const bool restoring = world.planetIndex == 0 && world.phase == ChapterPhase::Restoring;
+    const float x = 32, y = 28, w = 380, pad = 18, textW = w - pad * 2 - 18;
+    auto objective = Wrap(canvas, world.ObjectiveText(), textW, 17, true);
+    if (objective.size() > 3)
     {
-        const float x = 32, y = 28, w = 380, pad = 18, textW = w - pad * 2 - 18;
-        auto objective = Wrap(canvas, world.ObjectiveText(), textW, 17, true);
-        if (objective.size() > 3)
+        objective.resize(3);
+    }
+    std::vector<std::wstring> project;
+    if (restoring)
+    {
+        project = Wrap(canvas, world.ProjectText(), textW, 13);
+        if (project.size() > 2)
         {
-            objective.resize(3);
-        }
-        std::vector<std::wstring> project;
-        if (restoring)
-        {
-            project = Wrap(canvas, world.ProjectText(), textW, 13);
-            if (project.size() > 2)
-            {
-                project.resize(2);
-            }
-        }
-        float h = pad + 18 + 10 + objective.size() * 25.f + pad - 4;
-        if (restoring)
-        {
-            h += 14 + 24 + project.size() * 20.f + 30;
-        }
-        Card(canvas, x, y, w, h);
-        float cy = y + pad;
-        canvas.Text(x + pad, cy, ChapterLabel(world.planetIndex), 11, Dim);
-        cy += 28;
-        // Pulsing diamond pulls the eye to the single most important line on screen.
-        const float pulse = .75f + .25f * std::sin(world.time * 3);
-        Diamond(canvas, {x + pad + 5, cy + 11}, 6, Accent.Fade(pulse));
-        Lines(canvas, x + pad + 18, cy, objective, 17, Text, 25, true);
-        cy += objective.size() * 25.f;
-        if (restoring)
-        {
-            cy += 10;
-            Divider(canvas, x + pad, cy, w - pad * 2);
-            cy += 14;
-            canvas.Text(x + pad, cy, L"진행 중인 의뢰", 11, Info, true);
-            const float tw = HintWidth(canvas, L"TAB", L"전환", 10);
-            Hint(canvas, x + w - pad - tw, cy - 4, L"TAB", L"전환", 10);
-            cy += 24;
-            Lines(canvas, x + pad, cy, project, 13, Sub, 20);
-            cy += project.size() * 20.f + 10;
-            canvas.Text(x + pad, cy, L"마을 복구", 11, Dim);
-            for (int i = 0; i < 3; ++i)
-            {
-                const float px = x + pad + 64 + i * 34.f;
-                const bool selected = world.planet.selectedProject == i;
-                RoundRect(canvas, px, cy + 4, 28, 7, 3.5f,
-                          world.restored[i] ? Health
-                          : selected        ? Accent.Fade(.55f)
-                                            : Raised);
-            }
-            canvas.Text(x + pad + 64 + 3 * 34.f + 6, cy,
-                        std::to_wstring(world.RestoredCount()) + L" / 3", 11,
-                        world.RestoredCount() == 3 ? Health : Sub, true);
+            project.resize(2);
         }
     }
-
-    // ── 우상단: 미니맵 · 자원 ────────────────────────────────────────────
+    float h = pad + 18 + 10 + objective.size() * 25.f + pad - 4;
+    if (restoring)
     {
-        // Stays inside UiLayout::OverMinimap: clicks there open the full map.
-        const float x = 1190, y = 28, w = 216, h = 196;
-        Card(canvas, x, y, w, h);
-        Map(x + 8, y + 8, w - 16, 150, false);
-        canvas.Text(x + 14, y + 166, world.Region(), 13, Text, true);
-        const float kw = KeyWidth(canvas, L"M", 10);
-        KeyBadge(canvas, x + w - 12 - kw, y + 165, L"M", 10);
-
-        const float ry = y + h + 10;
-        Card(canvas, x, ry, w, 40);
-        Diamond(canvas, {x + 22, ry + 20}, 6, Accent);
-        canvas.Text(x + 36, TextTop(ry + 20, 13), L"고철  " + std::to_wstring(stats.scrap), 13,
-                    Text, true);
-        const std::wstring tier = L"무기 +" + std::to_wstring(stats.weaponTier);
-        Right(canvas, x + w - 16, TextTop(ry + 20, 13), tier, 13, Sub);
+        h += 14 + 24 + project.size() * 20.f + 30;
     }
+    Card(canvas, x, y, w, h);
+    float cy = y + pad;
+    canvas.Text(x + pad, cy, ChapterLabel(world.planetIndex), 11, Dim);
+    cy += 28;
+    // Pulsing diamond pulls the eye to the single most important line on screen.
+    const float pulse = .75f + .25f * std::sin(world.time * 3);
+    Diamond(canvas, {x + pad + 5, cy + 11}, 6, Accent.Fade(pulse));
+    Lines(canvas, x + pad + 18, cy, objective, 17, Text, 25, true);
+    cy += objective.size() * 25.f;
+    if (restoring)
+    {
+        cy += 10;
+        Divider(canvas, x + pad, cy, w - pad * 2);
+        cy += 14;
+        canvas.Text(x + pad, cy, L"진행 중인 의뢰", 11, Info, true);
+        const float tw = HintWidth(canvas, L"TAB", L"전환", 10);
+        Hint(canvas, x + w - pad - tw, cy - 4, L"TAB", L"전환", 10);
+        cy += 24;
+        Lines(canvas, x + pad, cy, project, 13, Sub, 20);
+        cy += project.size() * 20.f + 10;
+        canvas.Text(x + pad, cy, L"마을 복구", 11, Dim);
+        for (int i = 0; i < 3; ++i)
+        {
+            const float px = x + pad + 64 + i * 34.f;
+            const bool selected = world.planet.selectedProject == i;
+            RoundRect(canvas, px, cy + 4, 28, 7, 3.5f,
+                      world.restored[i] ? Health
+                      : selected        ? Accent.Fade(.55f)
+                                        : Raised);
+        }
+        canvas.Text(x + pad + 64 + 3 * 34.f + 6, cy,
+                    std::to_wstring(world.RestoredCount()) + L" / 3", 11,
+                    world.RestoredCount() == 3 ? Health : Sub, true);
+    }
+}
 
-    // ── 화면 밖 목표 방향 표시 ───────────────────────────────────────────
+// 우상단: 미니맵 · 자원
+void Game::HudMinimap()
+{
+    const auto& stats = world.stats;
+    // Stays inside UiLayout::OverMinimap: clicks there open the full map.
+    const float x = 1190, y = 28, w = 216, h = 196;
+    Card(canvas, x, y, w, h);
+    Map(x + 8, y + 8, w - 16, 150, false);
+    canvas.Text(x + 14, y + 166, world.Region(), 13, Text, true);
+    const float kw = KeyWidth(canvas, L"M", 10);
+    KeyBadge(canvas, x + w - 12 - kw, y + 165, L"M", 10);
+
+    const float ry = y + h + 10;
+    Card(canvas, x, ry, w, 40);
+    Diamond(canvas, {x + 22, ry + 20}, 6, Accent);
+    canvas.Text(x + 36, TextTop(ry + 20, 13), L"고철  " + std::to_wstring(stats.scrap), 13, Text,
+                true);
+    const std::wstring tier = L"무기 +" + std::to_wstring(stats.weaponTier);
+    Right(canvas, x + w - 16, TextTop(ry + 20, 13), tier, 13, Sub);
+}
+
+// 화면 밖 목표 방향 표시
+void Game::HudObjectiveMarker()
+{
+    const bool exploring = world.view == View::Explore;
     if (exploring)
     {
         Vec2 target = P(world.Objective(), 92), screen = target;
@@ -277,46 +293,55 @@ void Game::HUD()
             }
         }
     }
+}
 
-    // ── 좌하단: 리브 상태 ────────────────────────────────────────────────
+// 좌하단: 리브 상태
+void Game::HudPlayer()
+{
+    const auto& stats = world.stats;
+    const float hpRatio = Clamp01(stats.health / stats.MaxHealth());
+    const float x = 32, y = 788, w = 384, h = 84;
+    Card(canvas, x, y, w, h);
+    RoundRect(canvas, x + 12, y + 12, 60, 60, 10, Raised);
+    Portrait(x + 14, y + 12, 56, 60, 0);
+    const float tx = x + 86, barW = w - 86 - 18;
+    canvas.Text(tx, y + 12, L"리브", 16, Text, true);
+    Tag(canvas, tx + canvas.Measure(L"리브", 16, true) + 10, y + 13,
+        stats.level >= PlayerStats::MaxLevel ? L"Lv.MAX" : L"Lv." + std::to_wstring(stats.level),
+        Xp);
+    const Color hpColor = hpRatio < .3f ? Danger : hpRatio < .6f ? Accent : Health;
+    Right(canvas, tx + barW, y + 14,
+          std::to_wstring((int)std::ceil(stats.health)) + L" / " +
+              std::to_wstring((int)stats.MaxHealth()),
+          13, hpRatio < .3f ? Danger : Text, true);
+    Bar(canvas, tx, y + 40, barW, 14, hpRatio, hpColor);
+    const float xp = stats.level >= PlayerStats::MaxLevel
+                         ? 1.f
+                         : (float)stats.experience / stats.NextLevelExperience();
+    Bar(canvas, tx, y + 62, barW, 6, xp, Xp);
+}
+
+// 하단 중앙: 스킬
+void Game::HudSkills()
+{
+    const auto& stats = world.stats;
+    const SkillSlot slots[] = {
+        {L"Q", L"공명 탐지", world.scanCooldown, 5, -1, Info, 0},
+        {L"Space", L"회피", world.dashCooldown, 2, -1, Text, 1},
+        {L"H", L"비상 보급", 0, 1, stats.supplies, Health, 2},
+    };
+    constexpr float S = 60, Gap = 18;
+    const float total = 3 * S + 2 * Gap;
+    for (int i = 0; i < 3; ++i)
     {
-        const float x = 32, y = 788, w = 384, h = 84;
-        Card(canvas, x, y, w, h);
-        RoundRect(canvas, x + 12, y + 12, 60, 60, 10, Raised);
-        Portrait(x + 14, y + 12, 56, 60, 0);
-        const float tx = x + 86, barW = w - 86 - 18;
-        canvas.Text(tx, y + 12, L"리브", 16, Text, true);
-        Tag(canvas, tx + canvas.Measure(L"리브", 16, true) + 10, y + 13,
-            stats.level >= PlayerStats::MaxLevel ? L"Lv.MAX"
-                                                 : L"Lv." + std::to_wstring(stats.level),
-            Xp);
-        const Color hpColor = hpRatio < .3f ? Danger : hpRatio < .6f ? Accent : Health;
-        Right(canvas, tx + barW, y + 14,
-              std::to_wstring((int)std::ceil(stats.health)) + L" / " +
-                  std::to_wstring((int)stats.MaxHealth()),
-              13, hpRatio < .3f ? Danger : Text, true);
-        Bar(canvas, tx, y + 40, barW, 14, hpRatio, hpColor);
-        const float xp = stats.level >= PlayerStats::MaxLevel
-                             ? 1.f
-                             : (float)stats.experience / stats.NextLevelExperience();
-        Bar(canvas, tx, y + 62, barW, 6, xp, Xp);
+        DrawSlot(canvas, 720 - total * .5f + i * (S + Gap), 794, slots[i]);
     }
+}
 
-    // ── 하단 중앙: 스킬 ──────────────────────────────────────────────────
-    {
-        const SkillSlot slots[] = {
-            {L"Q", L"공명 탐지", world.scanCooldown, 5, -1, Info, 0},
-            {L"Space", L"회피", world.dashCooldown, 2, -1, Text, 1},
-            {L"H", L"비상 보급", 0, 1, stats.supplies, Health, 2},
-        };
-        constexpr float S = 60, Gap = 18;
-        const float total = 3 * S + 2 * Gap;
-        for (int i = 0; i < 3; ++i)
-        {
-            DrawSlot(canvas, 720 - total * .5f + i * (S + Gap), 794, slots[i]);
-        }
-    }
-
+// 화면 중앙 안내: 상호작용, 첫 안내 문구, 알림, 행성 도착 타이틀
+void Game::HudNotices()
+{
+    const bool exploring = world.view == View::Explore;
     // ── 상호작용 안내 ────────────────────────────────────────────────────
     if (world.nearby != InvalidActor && exploring)
     {
