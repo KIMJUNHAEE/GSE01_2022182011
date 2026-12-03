@@ -165,7 +165,10 @@ bool GameWorld::InteractGarden(ActorId actor)
     {
         return false;
     }
-    planet.selectedProject = Projects::Garden;
+    if (!restored[Projects::Garden])
+    {
+        planet.selectedProject = Projects::Garden;
+    }
     if (garden.stage == GardenStage::PlayerCarrying)
     {
         const auto* gardener = scene.Find(garden.gardener);

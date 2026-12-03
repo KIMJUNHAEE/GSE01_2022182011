@@ -9,6 +9,33 @@ bool GameWorld::ChapterCleared() const
            phase == ChapterPhase::Ruins;
 }
 
+int GameWorld::GuidedProject() const
+{
+    const int selected = planet.selectedProject;
+    for (int step = 0; step < Projects::Count; ++step)
+    {
+        const int project = (selected + step) % Projects::Count;
+        if (!restored[project])
+        {
+            return project;
+        }
+    }
+    return selected;
+}
+
+void GameWorld::SelectNextProject()
+{
+    for (int step = 1; step <= Projects::Count; ++step)
+    {
+        const int project = (planet.selectedProject + step) % Projects::Count;
+        if (!restored[project])
+        {
+            planet.selectedProject = project;
+            return;
+        }
+    }
+}
+
 int GameWorld::PendingPerks() const
 {
     const int unlocked = (stats.level >= 2) + (stats.level >= 4) + (stats.level >= 6);

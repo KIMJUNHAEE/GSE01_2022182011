@@ -174,6 +174,11 @@ public:
     int PendingPerks() const;
     // True once the jump charge has survived: departure and the next planet follow.
     bool ChapterCleared() const;
+    // Project the guidance follows: the selected one, or the next unfinished one once the
+    // selected village is restored, so completed villages never stay marked.
+    int GuidedProject() const;
+    // TAB: move the selection to the next village that still needs help.
+    void SelectNextProject();
 
     bool Started() const
     {

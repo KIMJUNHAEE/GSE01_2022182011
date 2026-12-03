@@ -491,7 +491,10 @@ void GameWorld::Interact()
     }
     if (p.Id() == planet.harbor.terminal || p.Id() == planet.harbor.carrier)
     {
-        planet.selectedProject = Projects::Harbor;
+        if (!restored[Projects::Harbor])
+        {
+            planet.selectedProject = Projects::Harbor;
+        }
         if (planet.harbor.complete && phase == ChapterPhase::Restoring)
         {
             view = View::Shop;
@@ -624,11 +627,23 @@ void GameWorld::Interact()
             scan->SetPosition(p.Position());
         }
         scanWave = 0;
-        Notify(L"마을 최종 가동  " + std::to_wstring(RestoredCount()) +
-               L" / 3  ·  마지막 가동 전에 정비소에서 보급을 준비하세요.");
-        if (RestoredCount() == 3)
+        if (RestoredCount() == Projects::Count)
         {
             BeginSurvival();
+        }
+        else
+        {
+            // Guidance moves on by itself; the restored village is no longer marked.
+            if (restored[planet.selectedProject])
+            {
+                SelectNextProject();
+            }
+            const int next = planet.selectedProject;
+            Notify(L"마을 최종 가동  " + std::to_wstring(RestoredCount()) +
+                   L" / 3  ·  다음 목표: " + monitoring.villages[Projects::Village(next)].name +
+                   (RestoredCount() == Projects::Count - 1
+                        ? L"  ·  마지막 가동 전에 정비소에서 보급을 준비하세요."
+                        : L""));
         }
     }
     else if (p.kind == PropKind::Memory)
@@ -701,7 +716,7 @@ Vec2 GameWorld::Objective() const
     {
         return ShipPosition();
     }
-    const int project = planet.selectedProject;
+    const int project = GuidedProject();
     if (FacilityReady(project) && !restored[project])
     {
         return RelayPosition(project);
@@ -735,7 +750,7 @@ std::wstring GameWorld::ObjectiveText() const
     {
         return L"노마드로 돌아가 E로 탑승 · 다음 행성으로";
     }
-    const int project = planet.selectedProject;
+    const int project = GuidedProject();
     if (restored[project])
     {
         return L"복구 완료 · TAB으로 다음 마을 선택  " + std::to_wstring(RestoredCount()) + L" / 3";

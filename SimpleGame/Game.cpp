@@ -320,7 +320,7 @@ void Game::KeyExplore(unsigned char key)
     }
     if (key == KeyCode::Tab && world.view != View::Pause)
     {
-        world.planet.selectedProject = (world.planet.selectedProject + 1) % Projects::Count;
+        world.SelectNextProject();
         ClearInput();
         return;
     }
