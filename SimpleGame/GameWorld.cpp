@@ -9,7 +9,7 @@ float GameWorld::Distance(Vec2 a, Vec2 b)
     return std::sqrt(d.x * d.x + d.y * d.y);
 }
 
-GameWorld::GameWorld(uint32_t seed)
+GameWorld::GameWorld(uint32_t seed, int destination) : planetIndex(destination)
 {
     mapSeed = seed ? seed : std::random_device{}();
     if (mapSeed == 0)
@@ -31,7 +31,14 @@ GameWorld::GameWorld(uint32_t seed)
     scene.Add(SceneEffect(EffectKind::PlayerRing), playerId);
     Spawn(SceneEffect(EffectKind::AmbientDust));
     scanEffectId = Spawn(SceneEffect(EffectKind::Scan)).Id();
-    GenerateLevel();
+    if (planetIndex == 0)
+    {
+        GenerateLevel();
+    }
+    else
+    {
+        GenerateRuins();
+    }
     monitoring.Record(time, "world_created",
                       L"행성 생성 완료 · 마을 5곳 / 주민 150명 / 주택 180채");
 }
@@ -50,6 +57,14 @@ void GameWorld::Move(Vec2 direction, float dt, bool running)
     {
         return;
     }
+    float speed = stats.MoveSpeed() * (running ? 1.5f : 1.f);
+    if (dashRemaining > 0 && dt > 0)
+    {
+        direction = dashDirection;
+        speed += (800 - speed) * (std::min)(dashRemaining, dt) / dt;
+        dashRemaining = (std::max)(0.f, dashRemaining - dt);
+        invulnerability = (std::max)(invulnerability, dt + .001f);
+    }
     float len = Distance(direction, {});
     if (len < .01f)
     {
@@ -58,7 +73,6 @@ void GameWorld::Move(Vec2 direction, float dt, bool running)
     direction = direction * (1 / len);
     const Vec2 previous = PlayerPosition();
     facing = direction;
-    float speed = stats.MoveSpeed() * (running ? 1.5f : 1.f);
     Vec2 delta = {(direction.x / 84 + direction.y / 42) * speed * dt,
                   (direction.y / 42 - direction.x / 84) * speed * dt};
     // Small substeps prevent tunnelling, even after a slow frame or while sprinting.
@@ -92,8 +106,10 @@ void GameWorld::Start()
         runStarted = true;
         TrackVillageVisit();
         monitoring.Record(time, "exploration_started", L"리브가 탐사를 시작했습니다.", 0);
-        quest = 1;
-        Notify(L"엘리시움 탐사 · 마을 5곳과 주민 150명. M으로 지도와 다음 정착지를 확인하세요.");
+        quest = planetIndex == 0 ? 1 : 5;
+        Notify(planetIndex == 0
+                   ? L"세 마을을 복구하자. TAB 의뢰 전환 · Space 회피 · H 비상 보급"
+                   : L"유적 행성 도착 · 문양에 반응하는 유적 신호를 찾아 E로 조사하세요.");
         trail.clear();
         trail.push_back(CaptainPosition());
         trail.push_back(PlayerPosition());
@@ -110,7 +126,7 @@ void GameWorld::Update(float dt)
         }
     }
     if (view == View::Pause || view == View::Map || view == View::Journal || view == View::Ending ||
-        view == View::Defeat)
+        view == View::Defeat || view == View::Perks || view == View::Shop)
     {
         firing = false;
         return;
@@ -124,6 +140,7 @@ void GameWorld::Update(float dt)
         return;
     }
     TrackVillageVisit();
+    UpdateChapter(dt);
     scanCooldown = (std::max)(0.f, scanCooldown - dt);
     if (scanWave >= 0)
     {
@@ -135,7 +152,7 @@ void GameWorld::Update(float dt)
     }
     UpdateCompanion(dt);
     UpdateCombat(dt);
-    if (view == View::Explore)
+    if (view == View::Explore && planetIndex == 0)
     {
         UpdatePlanet(dt);
     }
@@ -250,8 +267,8 @@ void GameWorld::UpdateNearby()
     {
         if (p.kind != PropKind::Citizen && p.kind != PropKind::Relay &&
             p.kind != PropKind::Memory && p.kind != PropKind::Core && p.kind != PropKind::Ship &&
-            p.Id() != planet.recovery.pump &&
-            p.Id() != planet.garden.parts && p.Id() != planet.garden.bed &&
+            p.Id() != planet.recovery.pump && p.Id() != planet.garden.parts &&
+            p.Id() != planet.garden.bed && p.Id() != planet.harbor.terminal &&
             planet.homes.find(p.Id()) == planet.homes.end())
         {
             continue;
@@ -273,7 +290,8 @@ void GameWorld::UpdateNearby()
                        : planet.homes.find(p.Id()) != planet.homes.end() ? 0
                                                                          : 2;
         if (p.Id() == planet.recovery.pump || IsRecoveryParticipant(p.Id()) ||
-            IsGardenParticipant(p.Id()) || p.Id() == planet.garden.bed)
+            IsGardenParticipant(p.Id()) || p.Id() == planet.garden.bed ||
+            IsHarborParticipant(p.Id()) || p.Id() == planet.harbor.terminal)
         {
             priority = 3;
         }
@@ -352,7 +370,8 @@ bool GameWorld::HasVisitedVillage(int village) const
 
 bool GameWorld::CanFastTravel() const
 {
-    return RestoredCount() > 0 && PlayerActive();
+    return planetIndex == 0 && phase == ChapterPhase::Restoring && RestoredCount() > 0 &&
+           PlayerActive();
 }
 
 bool GameWorld::CanFastTravelTo(int village) const
@@ -452,6 +471,28 @@ void GameWorld::Interact()
         return;
     }
     const Prop& p = *target;
+    if (planetIndex != 0)
+    {
+        Say({{L"카엘",
+              p.kind == PropKind::Core
+                  ? L"유적이 네 문양에 반응하고 있어. 리브, 이곳에서 네 과거를 찾을 수 있을 거야."
+                  : L"노마드는 무사해. 이제 이 행성의 신호를 조사하자."}});
+        return;
+    }
+    if (p.Id() == planet.harbor.terminal || p.Id() == planet.harbor.carrier)
+    {
+        planet.selectedProject = 2;
+        if (planet.harbor.complete && phase == ChapterPhase::Restoring)
+        {
+            view = View::Shop;
+        }
+        else
+        {
+            Notify(phase == ChapterPhase::Restoring ? HarborHint()
+                                                    : L"도약 충전이 시작되어 정비소 구매를 마감했습니다.");
+        }
+        return;
+    }
     if (InteractGarden(p.Id()))
     {
         return;
@@ -548,11 +589,11 @@ void GameWorld::Interact()
             metResident = true;
             quest = (std::max)(quest, 1);
             Say({{L"세라 · 엘리시움 주민",
-                  L"밖에서 온 사람이군요. 이곳에서는 해가 져도 창문을 열 수 없어요."},
+                  L"밖에서 온 사람이군요. 몬스터가 길을 점거하고 세 마을의 시설이 멈췄어요."},
                  {L"세라", L"관리자는 안전을 위해서래요. 하지만 돌아오지 않는 가족에게 안부조차 "
                            L"보낼 수 없죠."},
                  {L"선장 · 카엘",
-                  L"끊어진 중계기 세 곳을 살리면, 사람들이 서로의 목소리를 들을 수 있을 거야."},
+                  L"길을 열고 시설을 복구하자. 주민들도 수리를 도울 거야. 마지막 가동 전에 보급을 준비해."},
                  {L"리브",
                   L"제 과거는 기억나지 않아요. 그래도… 지금 누구를 돕고 싶은지는 알겠어요."}});
         }
@@ -567,7 +608,7 @@ void GameWorld::Interact()
         else
         {
             Say({{L"세라",
-                  L"정원, 기록보관소, 주거구역에 중계기가 있어요. M으로 지도를 확인해 보세요."},
+                  L"주거구역 급수, 정원 재배, 흑항 보급 설비를 복구해 주세요. TAB으로 의뢰를 고를 수 있어요."},
                  {L"카엘", L"길을 잃으면 Q로 신호를 탐지해. 서두르지 않아도 돼. 같이 가자."}});
         }
     }
@@ -583,9 +624,10 @@ void GameWorld::Interact()
             Notify(L"이 중계기는 이미 연결되어 있습니다.");
             return;
         }
-        if (!CampClear(p.variant))
+        if (!FacilityReady(p.variant))
         {
-            Notify(L"이 구역의 경비 기계를 먼저 처치하세요. 영혼석을 모으면 더 강해집니다.");
+            Notify(
+                L"현지 몬스터 처치와 핵심 시설 수리를 완료하세요. 마지막 가동 후 3분 생존전 시작");
             return;
         }
         restored[p.variant] = true;
@@ -598,16 +640,11 @@ void GameWorld::Interact()
             scan->SetPosition(p.Position());
         }
         scanWave = 0;
-        Notify(L"중계기 복구  " + std::to_wstring(RestoredCount()) +
-               L" / 3  ·  M 지도에서 방문한 마을로 빠르게 이동할 수 있습니다.");
+        Notify(L"마을 최종 가동  " + std::to_wstring(RestoredCount()) +
+               L" / 3  ·  마지막 가동 전에 정비소에서 보급을 준비하세요.");
         if (RestoredCount() == 3)
         {
-            quest = 2;
-            Say({{L"도시 통신", L"…들리나요? 저는 남쪽 주거구역에 있어요. 아직 여기 살아 있어요."},
-                 {L"카엘",
-                  L"저 한마디를 기다린 사람들이 있었겠지. 이제 중앙 관리자를 만나러 가자."},
-                 {L"리브",
-                  L"잠깐… 이 신호, 어디선가 들은 것 같아요. 제 손의 문양이 빛나고 있어요."}});
+            BeginSurvival();
         }
     }
     else if (p.kind == PropKind::Memory)
@@ -624,37 +661,15 @@ void GameWorld::Interact()
     }
     else if (p.kind == PropKind::Core)
     {
-        if (quest < 2)
-        {
-            Say({{L"관리자 · ORACLE",
-                  L"외부 접근을 제한합니다. 시민 통신망 세 곳의 연결을 먼저 확인하십시오."}});
-        }
-        else if (quest == 2 && !bossDefeated)
-        {
-            BeginBoss();
-        }
-        else if (quest == 2)
-        {
-            choicePending = true;
-            Say({{L"관리자 · ORACLE", L"통신 제한은 시민을 지키기 위한 조치였습니다. 자유로운 "
-                                      L"이동에는 위험이 따릅니다."},
-                 {L"리브", L"아무것도 선택할 수 없다면, 안전하다는 말은 누구를 위한 건가요?"},
-                 {L"카엘", L"우리가 이곳의 내일을 대신 살아 줄 수는 없어. 주민들에게 어떤 길을 "
-                           L"열어 줄까?"}});
-        }
-        else
-        {
-            Say({{L"관리자 · ORACLE",
-                  choice == 0 ? L"시민 의회 연결 완료. 도시 결정권을 주민에게 반환했습니다."
-                              : L"단계적 개방을 시작합니다. 각 구역의 개방 시점은 주민 투표로 "
-                                L"결정됩니다."}});
-        }
+        Say({{L"행성 동력망", L"세 마을의 핵심 시설을 가동하면 도약 장치에 동력이 공급됩니다."},
+             {L"카엘", L"충전 신호가 적을 끌어들일 수 있어. 마지막 가동 전에 준비하자."}});
     }
     else if (p.kind == PropKind::Ship)
     {
-        if (quest >= 3)
+        if (phase == ChapterPhase::DepartureReady)
         {
             quest = 4;
+            phase = ChapterPhase::Departing;
             view = View::Ending;
         }
         else
@@ -721,64 +736,62 @@ void GameWorld::Scan()
 
 Vec2 GameWorld::Objective() const
 {
-    if (quest == 1 && planet.gardenSelected && planet.garden.stage != GardenStage::Complete)
+    if (planetIndex != 0)
     {
-        return GardenObjective();
+        return CorePosition();
     }
-    if (quest == 1 && !planet.gardenSelected && planet.recovery.stage != RecoveryStage::Complete)
+    if (phase == ChapterPhase::Warning || phase == ChapterPhase::Survival)
     {
-        return RecoveryObjective();
+        return PlayerPosition();
     }
-    if (quest == 0)
+    if (phase == ChapterPhase::DepartureReady)
     {
-        return ResidentPosition();
+        return ShipPosition();
     }
-    if (quest == 1)
+    const int project = planet.selectedProject;
+    if (FacilityReady(project) && !restored[project])
     {
-        float best = 10000;
-        Vec2 target = RelayPosition(0);
-        for (int i = 0; i < 3; ++i)
-        {
-            if (!restored[i] && Distance(PlayerPosition(), RelayPosition(i)) < best)
-            {
-                best = Distance(PlayerPosition(), RelayPosition(i));
-                target = RelayPosition(i);
-            }
-        }
-        return target;
+        return RelayPosition(project);
     }
-    if (quest == 2)
-    {
-        return bossActive ? bossHome : CorePosition();
-    }
-    return ShipPosition();
+    return project == 2   ? HarborObjective()
+           : project == 1 ? GardenObjective()
+                          : RecoveryObjective();
 }
 
 std::wstring GameWorld::ObjectiveText() const
 {
-    if (quest == 1 && planet.gardenSelected && planet.garden.stage != GardenStage::Complete)
+    if (planetIndex != 0)
     {
-        return GardenText();
+        return L"유적 신호를 찾아 E로 조사하기";
     }
-    if (quest == 1 && !planet.gardenSelected && planet.recovery.stage != RecoveryStage::Complete)
+    if (phase == ChapterPhase::Warning)
     {
-        return RecoveryText();
+        return L"추적 신호 감지 · 3분 생존 준비";
     }
-    if (quest == 0)
+    if (phase == ChapterPhase::Survival)
     {
-        return L"광장의 주민 세라와 대화하기";
+        return L"카엘의 도약 충전까지 살아남기";
     }
-    if (quest == 1)
+    if (phase == ChapterPhase::DepartureReady)
     {
-        return L"끊어진 중계기 복구하기  " + std::to_wstring(RestoredCount()) + L" / 3";
+        return L"노마드로 돌아가 E로 탑승 · 다음 행성으로";
     }
-    if (quest == 2)
+    const int project = planet.selectedProject;
+    if (restored[project])
     {
-        return bossDefeated ? L"관리자에게 접속해 행성의 미래 선택하기"
-                            : (bossActive ? L"첫 행성 보스 · ORACLE 처치하기"
-                                          : L"중앙 첨탑의 단말에서 보스전 시작하기");
+        return L"복구 완료 · TAB으로 다음 마을 선택  " + std::to_wstring(RestoredCount()) + L" / 3";
     }
-    return L"노마드로 돌아가 다음 여정 준비하기";
+    if (FacilityReady(project))
+    {
+        return L"중계기 앞 E로 마을 최종 가동 · 마지막 가동 후 3분 생존전";
+    }
+    if (!CampClear(project))
+    {
+        return project == 0   ? L"주거구역의 몬스터를 처치하고 급수 시설 복구"
+               : project == 1 ? L"정원의 몬스터를 처치하고 재배 설비 복구"
+                              : L"흑항의 몬스터를 처치하고 보급 설비 복구";
+    }
+    return ProjectText();
 }
 
 std::wstring GameWorld::NearbyText() const
@@ -793,6 +806,14 @@ std::wstring GameWorld::NearbyText() const
         return L"";
     }
     const Prop& p = *target;
+    if (planetIndex != 0)
+    {
+        return L"유적 신호 조사";
+    }
+    if (p.Id() == planet.harbor.terminal)
+    {
+        return planet.harbor.complete ? L"정비소 이용" : L"흑항 설비 상태 확인";
+    }
     if (p.Id() == planet.garden.parts)
     {
         return L"정원 교체 부품 회수";
@@ -819,11 +840,13 @@ std::wstring GameWorld::NearbyText() const
         case PropKind::Memory:
             return L"기억의 잔향 읽기";
         case PropKind::Core:
-            return quest == 2 && !bossDefeated ? L"ORACLE 보스전 시작" : L"관리자에게 접속";
+            return L"행성 동력망 조사";
         case PropKind::Ship:
             return quest >= 3 ? L"다음 여정으로" : L"노마드 살펴보기";
         default:
-            return restored[p.variant] ? L"복구된 중계기" : L"중계기 복구";
+            return restored[p.variant]        ? L"가동 중인 마을"
+                   : FacilityReady(p.variant) ? L"마을 최종 가동 · 마지막 가동 후 생존전"
+                                              : L"마을 복구 조건 확인";
     }
 }
 
@@ -833,5 +856,5 @@ std::wstring GameWorld::Region() const
     static const wchar_t* names[] = {L"노마드 착륙장",  L"제7 주거구역", L"정원 마을",
                                      L"흑항 교역 마을", L"첨탑 정착지",  L"마을 간 도로",
                                      L"엘리시움 황야"};
-    return t >= 0 && t < 7 ? names[t] : L"엘리시움 변경";
+    return planetIndex != 0 ? L"유적 행성 착륙지" : t >= 0 && t < 7 ? names[t] : L"엘리시움 변경";
 }

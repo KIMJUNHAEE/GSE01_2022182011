@@ -55,6 +55,10 @@ void GameWorld::RefreshVillageNews()
         {
             village.prosperity += 15;
         }
+        if (i == 3 && planet.harbor.complete)
+        {
+            village.prosperity = (std::min)(100.f, village.prosperity + 8);
+        }
         village.freedom = std::clamp(freedom[i] + (quest >= 3 ? 20.f : 0.f), 0.f, 100.f);
         VillageNews report;
         report.revision = ++planet.newsRevision;
@@ -143,8 +147,8 @@ bool GameWorld::ConsiderMigration(ActorId id)
         return false;
     }
     auto& resident = found->second;
-    if (resident.courier || resident.storyResident || IsRecoveryParticipant(id) || IsGardenParticipant(id) ||
-        resident.migrationCooldown > 0 ||
+    if (resident.courier || resident.storyResident || IsRecoveryParticipant(id) ||
+        IsGardenParticipant(id) || IsHarborParticipant(id) || resident.migrationCooldown > 0 ||
         resident.activity != ResidentActivity::AtHome)
     {
         return false;
@@ -227,7 +231,8 @@ void GameWorld::FinishResidentRoute(ResidentProfile& resident)
     resident.route.clear();
     resident.waypoint = 0;
     resident.moving = false;
-    if (IsRecoveryParticipant(resident.actor) || IsGardenParticipant(resident.actor))
+    if (IsRecoveryParticipant(resident.actor) || IsGardenParticipant(resident.actor) ||
+        IsHarborParticipant(resident.actor))
     {
         resident.activity = ResidentActivity::AtHome;
         resident.destinationVillage = -1;
@@ -310,7 +315,7 @@ void GameWorld::GenerateRecovery()
         }
     }
     Prop pump(PropKind::Crate, rooms[1] + Vec2{0, 5}, .8f, .8f, 46);
-    pump.modelBinding = "Environment.Barrel";
+    pump.modelBinding = "Facility.WaterPump";
     recovery.pump = Spawn(pump).Id();
     recovery.history.push_back(L"급수 장치가 멈췄다. 부품을 든 배달부가 경비 때문에 출발하지 못한다.");
 }
@@ -554,7 +559,7 @@ void GameWorld::GenerateGarden()
     parts.modelBinding = "Prop.Crate";
     garden.parts = Spawn(parts).Id();
     Prop bed(PropKind::Crate, rooms[2] + Vec2{0, 5}, 1.2f, .7f, 38);
-    bed.modelBinding = "Environment.Planter";
+    bed.modelBinding = "Facility.IrrigationBed";
     garden.bed = Spawn(bed).Id();
     garden.history.push_back(L"정원의 재배 설비가 멈췄다. 도로 옆 물자함에 교체 부품이 남아 있다.");
 }
@@ -674,14 +679,14 @@ bool GameWorld::InteractGarden(ActorId actor)
         courier.waypoint = 0;
         SetGardenStage(GardenStage::PlayerCarrying,
                        L"교체 부품을 확보했다. 정원의 미라에게 E로 전달하자.");
-        planet.gardenSelected = true;
+        planet.selectedProject = 1;
         return true;
     }
     if (actor != garden.bed && actor != garden.gardener && actor != garden.courier)
     {
         return false;
     }
-    planet.gardenSelected = true;
+    planet.selectedProject = 1;
     if (garden.stage == GardenStage::PlayerCarrying)
     {
         const auto* gardener = scene.Find(garden.gardener);
@@ -752,17 +757,31 @@ Vec2 GameWorld::GardenObjective() const
 
 std::wstring GameWorld::ProjectText() const
 {
-    return planet.gardenSelected ? GardenText() : RecoveryText();
+    if (planetIndex != 0)
+    {
+        return L"문양의 메아리 · 유적 신호 조사";
+    }
+    return planet.selectedProject == 2   ? HarborText()
+           : planet.selectedProject == 1 ? GardenText()
+                                         : RecoveryText();
 }
 
 std::wstring GameWorld::ProjectHint() const
 {
-    return planet.gardenSelected ? GardenHint() : RecoveryHint();
+    if (planetIndex != 0)
+    {
+        return L"유적 단말에 다가가 E로 조사하세요. 리브의 문양이 반응합니다.";
+    }
+    return planet.selectedProject == 2   ? HarborHint()
+           : planet.selectedProject == 1 ? GardenHint()
+                                         : RecoveryHint();
 }
 
 const std::vector<std::wstring>& GameWorld::ProjectHistory() const
 {
-    return planet.gardenSelected ? planet.garden.history : planet.recovery.history;
+    return planet.selectedProject == 2   ? planet.harbor.history
+           : planet.selectedProject == 1 ? planet.garden.history
+                                         : planet.recovery.history;
 }
 
 void GameWorld::UpdatePlanet(float dt)
@@ -866,7 +885,8 @@ void GameWorld::UpdatePlanet(float dt)
                 continue;
             }
         }
-        if (IsRecoveryParticipant(resident.actor) || IsGardenParticipant(resident.actor))
+        if (IsRecoveryParticipant(resident.actor) || IsGardenParticipant(resident.actor) ||
+            IsHarborParticipant(resident.actor))
         {
             continue;
         }
@@ -919,4 +939,5 @@ void GameWorld::UpdatePlanet(float dt)
     }
     UpdateRecovery(dt);
     UpdateGarden(dt);
+    UpdateHarbor(dt);
 }

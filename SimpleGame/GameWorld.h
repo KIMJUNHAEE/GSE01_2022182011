@@ -27,14 +27,22 @@ enum class View
     Journal,
     Pause,
     Ending,
-    Defeat
+    Defeat,
+    Perks,
+    Shop
 };
 
 class GameWorld
 {
 public:
 
-    explicit GameWorld(uint32_t seed = 0);
+    explicit GameWorld(uint32_t seed = 0, int planetIndex = 0);
+    int planetIndex = 0;
+    ChapterPhase phase = ChapterPhase::Restoring;
+    float survivalRemaining = 180, warningRemaining = 3;
+    float dashRemaining = 0, dashCooldown = 0, dashShotTime = 0;
+    float pursuitSpawnRadius = 1600;
+    Vec2 dashDirection = {1, 0};
     View view = View::Title;
     SceneGraph scene;
     MonitoringState monitoring;
@@ -145,6 +153,18 @@ public:
     std::wstring ProjectText() const;
     std::wstring ProjectHint() const;
     const std::vector<std::wstring>& ProjectHistory() const;
+    std::wstring HarborText() const;
+    std::wstring HarborHint() const;
+    Vec2 HarborObjective() const;
+    bool IsHarborParticipant(ActorId actor) const;
+    bool FacilityReady(int index) const;
+    int PendingPerks() const;
+    void ChoosePerk(int index);
+    bool Dash(Vec2 direction);
+    bool BuyUpgrade(int index);
+    void UseSupply();
+    void BeginSurvival();
+    bool RetrySurvival();
 
     static Vec2 Unproject(Vec2 screen)
     {
@@ -189,6 +209,11 @@ private:
     void GeneratePlanet();
     void GenerateVillagers();
     void UpdatePlanet(float dt);
+    void GenerateHarbor();
+    void UpdateHarbor(float dt);
+    void UpdateChapter(float dt);
+    void SpawnPursuers();
+    void GenerateRuins();
     void GenerateRecovery();
     void UpdateRecovery(float dt);
     void SetRecoveryStage(RecoveryStage stage, const std::wstring& message);
@@ -241,5 +266,7 @@ private:
     float captainRepathCooldown = 0;
     bool captainFollowing = false;
     bool runStarted = false, metResident = false;
+    float waveTimer = 0;
+    std::shared_ptr<const GameWorld> survivalCheckpoint;
     std::array<bool, PlanetRules::VillageCount> visitedVillages = {};
 };

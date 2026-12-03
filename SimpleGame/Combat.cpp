@@ -52,7 +52,7 @@ float PlayerStats::MoveSpeed() const
 
 float PlayerStats::PickupRange() const
 {
-    return 55.f + .8f * (std::min)(40, level - 1);
+    return (55.f + .8f * (std::min)(40, level - 1)) * (perks[2] ? 1.5f : 1.f);
 }
 
 float PlayerStats::CriticalChance() const
@@ -86,7 +86,8 @@ void GameWorld::GainExperience(int amount)
 
 void GameWorld::DamagePlayer(float amount)
 {
-    if (view != View::Explore || !PlayerActive() || invulnerability > 0 || amount <= 0)
+    if (view != View::Explore || !PlayerActive() || invulnerability > 0 || dashRemaining > 0 ||
+        amount <= 0)
     {
         return;
     }
@@ -108,7 +109,9 @@ void GameWorld::Fire(Vec2 position, Vec2 direction, bool hostile, float damage, 
 {
     if (scene.Actors<Projectile>().size() < 160)
     {
-        Spawn(Projectile{position, Normalize(direction), speed, range, damage, hostile, critical});
+        auto& bullet = Spawn(
+            Projectile{position, Normalize(direction), speed, range, damage, hostile, critical});
+        bullet.pierces = !hostile && stats.perks[0] ? 1 : 0;
     }
 }
 
@@ -124,8 +127,10 @@ void GameWorld::UpdateCombat(float dt)
         aim = Normalize(aim);
         facing = aim;
         bool critical = (random() % 10000) < (unsigned)(stats.CriticalChance() * 10000);
-        Fire(PlayerPosition(), aim, false, stats.Damage() * (critical ? 1.6f : 1.f), stats.Range(),
-             660, critical);
+        const float dashBonus = dashShotTime > 0 ? 1.8f : 1.f;
+        Fire(PlayerPosition(), aim, false, stats.Damage() * (critical ? 1.6f : 1.f) * dashBonus,
+             stats.Range(), 660, critical);
+        dashShotTime = 0;
         shotCooldown = stats.ShotInterval();
         muzzleFlash = .065f;
         ++shotsFired;
@@ -152,6 +157,10 @@ void GameWorld::UpdateCombat(float dt)
     {
         texts[i].Destroy();
     }
+    if (planetIndex != 0 || phase != ChapterPhase::Restoring)
+    {
+        return;
+    }
     for (int camp = 0; camp < 3; ++camp)
     {
         if (restored[camp] || bossActive || bossDefeated || !CampClear(camp) ||
@@ -160,7 +169,8 @@ void GameWorld::UpdateCombat(float dt)
             respawn[camp] = 25;
             continue;
         }
-        if (camp == 1 && planet.garden.stage != GardenStage::WaitingForParts)
+        if ((camp == 1 && planet.garden.stage != GardenStage::WaitingForParts) ||
+            (camp == 2 && planet.harbor.collected))
         {
             respawn[camp] = 25;
             continue;
@@ -236,8 +246,8 @@ void GameWorld::UpdateEnemies(float dt)
             }
             continue;
         }
-        if (distance > 440 ||
-            Tile((int)std::round(PlayerPosition().x), (int)std::round(PlayerPosition().y)) == 0)
+        if (!enemy.pursuit && (distance > 440 || Tile((int)std::round(PlayerPosition().x),
+                                                      (int)std::round(PlayerPosition().y)) == 0))
         {
             MoveActor(enemy, enemy.home, 65, dt);
             continue;
@@ -252,7 +262,8 @@ void GameWorld::UpdateEnemies(float dt)
             }
             else if (distance >= 23)
             {
-                MoveActor(enemy, FlowTarget(enemy.Position()), 80, dt);
+                MoveActor(enemy, FlowTarget(enemy.Position()),
+                          enemy.pursuit ? enemy.pursuitSpeed : 80, dt);
             }
         }
         else if (distance < 290 && ClearPath(enemy.Position(), PlayerPosition(), .04f))
@@ -265,7 +276,8 @@ void GameWorld::UpdateEnemies(float dt)
         }
         else
         {
-            MoveActor(enemy, FlowTarget(enemy.Position()), 58, dt);
+            MoveActor(enemy, FlowTarget(enemy.Position()), enemy.pursuit ? enemy.pursuitSpeed : 58,
+                      dt);
         }
     }
 }
@@ -302,6 +314,8 @@ void GameWorld::UpdateProjectiles(float dt)
                 {
                     float radius = enemy.kind == EnemyKind::Boss ? 32.f : 18.f;
                     if (enemy.health > 0 &&
+                        std::find(bullet.hitTargets.begin(), bullet.hitTargets.end(), enemy.Id()) ==
+                            bullet.hitTargets.end() &&
                         Distance(Project(bullet.Position()), Project(enemy.Position())) < radius)
                     {
                         enemy.health -= bullet.damage;
@@ -310,7 +324,15 @@ void GameWorld::UpdateProjectiles(float dt)
                                          std::to_wstring((int)std::ceil(bullet.damage)) +
                                              (bullet.critical ? L"!" : L""),
                                          bullet.critical ? 0xf8cc7cu : 0xe8f6efu, 1});
-                        bullet.remaining = 0;
+                        bullet.hitTargets.push_back(enemy.Id());
+                        if (bullet.pierces > 0)
+                        {
+                            --bullet.pierces;
+                        }
+                        else
+                        {
+                            bullet.remaining = 0;
+                        }
                         break;
                     }
                 }
@@ -356,6 +378,7 @@ void GameWorld::DefeatEnemy(const Enemy& enemy)
                                                     : L"경비 기계를 처치했습니다.",
                       MonitoringVillageAt(*this, enemy.Position()), enemy.Id());
     ++kills;
+    stats.scrap += enemy.pursuit ? 1 : 3;
     if (enemy.kind == EnemyKind::Boss)
     {
         bossActive = false;
@@ -470,8 +493,12 @@ void GameWorld::Collect(const Loot& item)
             break;
         }
         case LootKind::Health:
-            stats.health = (std::min)(stats.MaxHealth(),
-                                      stats.health + stats.MaxHealth() * .35f * item.amount);
+            stats.health =
+                (std::min)(stats.MaxHealth(),
+                           stats.health +
+                               stats.MaxHealth() * .35f * item.amount *
+                                   (stats.perks[2] ? 1.4f : 1.f) *
+                                   (planet.garden.stage == GardenStage::Complete ? 1.2f : 1.f));
             Spawn(CombatText{PlayerPosition(), L"HEAL", 0x78e3aa, 1});
             break;
         case LootKind::Magnet:
@@ -536,27 +563,12 @@ void GameWorld::BeginBoss()
 
 std::wstring GameWorld::TutorialText() const
 {
-    if (shotsFired == 0)
-    {
-        return L"01  마우스 조준 + 좌클릭 유지 · 점선 끝이 최대 사거리";
-    }
-    if (kills < 3)
-    {
-        return L"02  경비 기계 처치 " + std::to_wstring(kills) + L" / 3 · 움직이며 사격하세요";
-    }
-    if (stats.level < 2 || itemsCollected < 3)
-    {
-        return L"03  전리품에 접근해 자동 습득 · 영혼석을 모아 레벨 업";
-    }
-    if (RestoredCount() < 3)
-    {
-        return L"04  각 구역의 적을 정리한 뒤 중계기 앞에서 E · M 지도";
-    }
-    if (!bossDefeated)
-    {
-        return L"05  중앙 첨탑의 단말에서 보스 도전 · 붉은 예고를 피하세요";
-    }
-    return L"탐사 학습 완료 · 관리자 단말에서 선택한 뒤 노마드로 귀환";
+    return planetIndex != 0 ? L"WASD 이동 · E 유적 조사 · J 일지"
+           : phase == ChapterPhase::Survival
+               ? L"Space 회피 · 좌클릭 사격 · H 비상 보급 · 180초 생존"
+           : phase == ChapterPhase::DepartureReady
+               ? L"노마드 앞 E로 탑승해 다음 행성으로"
+               : L"TAB 마을 선택 · E 복구 / 최종 가동 · Space 회피 · H 보급";
 }
 
 void GameWorld::SpawnCamp(int camp)

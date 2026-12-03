@@ -436,7 +436,8 @@ namespace
         Require(manual.nearby == garden.parts, "Garden cache cannot be reached for manual pickup");
         manual.Interact();
         Require(garden.stage == GardenStage::PlayerCarrying && garden.deliveredByPlayer &&
-                    !manual.scene.Find(garden.parts)->IsActive() && manual.planet.gardenSelected,
+                    !manual.scene.Find(garden.parts)->IsActive() &&
+                    (manual.planet.selectedProject == 1),
                 "Manual pickup did not reserve the unique garden part");
         manual.scene.Clear<Enemy>();
         for (int i = 0; i < 250; ++i)
@@ -499,6 +500,175 @@ namespace
         Require(sawMeeting && autonomous.planet.garden.stage == GardenStage::Complete &&
                     !autonomous.planet.garden.deliveredByPlayer && autonomous.ValidatePlanet(),
                 "Autonomous garden transport did not complete with valid home ownership");
+    }
+
+    void VerifyChapterMechanics()
+    {
+        GameWorld ruins(42, 1);
+        Require(ruins.ValidatePlanet() && ruins.ValidateNavigation(),
+                ("Ruins layout invalid: player=" +
+                 std::to_string(ruins.Walkable(ruins.PlayerPosition())) +
+                 " captain=" + std::to_string(ruins.Walkable(ruins.CaptainPosition())) +
+                 " navigation=" + std::to_string(ruins.ValidateNavigation()))
+                    .c_str());
+        GameWorld shooting(42);
+        shooting.Start();
+        shooting.scene.Clear<Enemy>();
+        shooting.SetPlayerPosition({0, -50});
+        shooting.stats.perks[0] = true;
+        shooting.aim = {1, 0};
+        for (int i = 0; i < 3; ++i)
+        {
+            Enemy target;
+            target.kind = EnemyKind::Sentry;
+            target.cooldown = 1000;
+            target.health = target.maxHealth = 100;
+            target.SetPosition(target.home = shooting.PlayerPosition() +
+                                             GameWorld::Unproject({90.f + i * 95, 0}));
+            shooting.Spawn(target);
+        }
+        shooting.firing = true;
+        shooting.Update(.05f);
+        shooting.firing = false;
+        for (int i = 0; i < 10; ++i)
+        {
+            shooting.Update(.05f);
+        }
+        const auto targets = shooting.scene.Actors<Enemy>();
+        Require(targets[0].health < 100 && targets[1].health < 100 && targets[2].health == 100 &&
+                    targets[0].health > 70 && targets[1].health > 70,
+                "Piercing shot failed to hit exactly two enemies once each");
+        shooting.Spawn(Prop(PropKind::Crate, {1, -50.8f}, .3f, 4, 20));
+        Require(shooting.Dash({1, 0}), "Collision dash could not start");
+        shooting.Move({}, .18f, false);
+        Require(shooting.PlayerPosition().x < .7f && shooting.Walkable(shooting.PlayerPosition()),
+                "Dash passed through a solid obstacle");
+        GameWorld world(42);
+        world.Start();
+        world.scene.Clear<Enemy>();
+        world.SetPlayerPosition(world.RelayPosition(0) + Vec2{.9f, 0});
+        world.Interact();
+        Require(world.RestoredCount() == 0, "Relay bypassed actual facility repair");
+        for (int step = 0; step < 2000 && !(world.FacilityReady(0) && world.FacilityReady(1) &&
+                                            world.FacilityReady(2));
+             ++step)
+        {
+            world.Update(.1f);
+        }
+        Require(world.FacilityReady(0) && world.FacilityReady(1) && world.FacilityReady(2),
+                "An actual village facility failed to become ready");
+        world.view = View::Shop;
+        world.stats.scrap = 30;
+        Require(world.BuyUpgrade(1) && world.stats.scrap == 18 && world.stats.weaponTier == 1,
+                "Workshop weapon purchase failed");
+        Require(world.BuyUpgrade(2) && world.stats.supplies == 1 && world.stats.scrap == 10,
+                "Workshop supply purchase failed");
+        world.stats.health = 1;
+        world.view = View::Explore;
+        world.UseSupply();
+        Require(world.stats.supplies == 0 && world.stats.health > 1,
+                "Emergency supply did not heal the player");
+        world.stats.level = 6;
+        world.view = View::Perks;
+        Require(world.PendingPerks() == 3, "Crossed level milestones lost perk choices");
+        world.ChoosePerk(0);
+        world.ChoosePerk(0);
+        Require(world.PendingPerks() == 2, "Duplicate perk was selected twice");
+        world.ChoosePerk(1);
+        world.ChoosePerk(2);
+        Require(world.view == View::Explore && world.PendingPerks() == 0,
+                "Perk selections did not complete");
+        world.SetPlayerPosition({0, -50});
+        Require(world.Dash({1, 0}) && !world.Dash({1, 0}), "Dash ignored cooldown");
+        const auto start = world.PlayerPosition();
+        world.Move({}, .18f, false);
+        Require(world.Walkable(world.PlayerPosition()) &&
+                    GameWorld::Distance(GameWorld::Project(world.PlayerPosition() - start), {}) >
+                        100,
+                "Dash did not move the player on walkable terrain");
+        for (int index : {2, 0, 1})
+        {
+            world.SetPlayerPosition(world.RelayPosition(index) + Vec2{.9f, 0});
+            world.Interact();
+        }
+        Require(world.phase == ChapterPhase::Warning,
+                "Alternate repair order did not start warning");
+        world.view = View::Map;
+        world.Update(20);
+        Require(world.warningRemaining == 3 && !world.CanFastTravel(),
+                "Warning advanced in map view or allowed teleport");
+        world.view = View::Explore;
+        world.Update(3);
+        world.Update(.1f);
+        Require(world.phase == ChapterPhase::Survival && world.survivalRemaining > 179 &&
+                    !world.scene.Actors<Enemy>().empty(),
+                "Survival failed to generate pursuers");
+        for (const auto& enemy : world.scene.Actors<Enemy>())
+        {
+            Require(enemy.pursuit && world.Walkable(enemy.Position()) &&
+                        GameWorld::Distance(
+                            GameWorld::Project(enemy.Position() - world.PlayerPosition()), {}) >
+                            1400,
+                    "Pursuer spawned beside the player or inside a collider");
+        }
+        world.view = View::Perks;
+        const float remaining = world.survivalRemaining;
+        world.Update(20);
+        Require(world.survivalRemaining == remaining, "Perk menu did not pause survival");
+        world.view = View::Explore;
+        world.stats.scrap += 99;
+        world.invulnerability = 0;
+        world.dashRemaining = 0;
+        world.DamagePlayer(99999);
+        Require(world.RetrySurvival() && world.RestoredCount() == 3 && world.stats.scrap == 10 &&
+                    world.phase == ChapterPhase::Warning && world.ValidatePlanet(),
+                "Survival retry did not restore its preparation checkpoint");
+    }
+
+    void VerifyVillageArchitecture(const GameWorld& world)
+    {
+        const char* themes[] = {"Nomad", "Residential", "Garden", "Harbor", "Spire"};
+        for (int village = 0; village < PlanetRules::VillageCount; ++village)
+        {
+            const std::string prefix = "Village." + std::string(themes[village]) + ".";
+            std::map<std::string, int> types;
+            for (const auto& entry : world.planet.homes)
+            {
+                const auto& home = entry.second;
+                if (home.village != village)
+                {
+                    continue;
+                }
+                const auto* prop = world.scene.Find<Prop>(home.actor);
+                Require(prop && prop->modelBinding.find(prefix + "Home") == 0,
+                        "A village home lost its regional architectural profile");
+                Require(world.Walkable(home.entrance), "Architecture obstructed a home door");
+                ++types[prop->modelBinding];
+            }
+            Require(types.size() == 3, "Village architecture collapsed to one repeated home");
+            for (const auto& type : types)
+            {
+                Require(type.second == 12, "Village home variants are unevenly distributed");
+            }
+            int landmarks = 0;
+            for (const auto& prop : world.scene.Actors<Prop>())
+            {
+                if (prop.modelBinding.find(prefix) == 0 && !world.planet.homes.count(prop.Id()))
+                {
+                    ++landmarks;
+                }
+            }
+            Require(landmarks == 3, "Village-specific landmark placement is incomplete");
+        }
+        for (const auto& facility : {
+                 std::make_pair(world.planet.recovery.pump, "Facility.WaterPump"),
+                 std::make_pair(world.planet.garden.bed, "Facility.IrrigationBed"),
+                 std::make_pair(world.planet.harbor.terminal, "Facility.CargoTerminal")})
+        {
+            const auto* prop = world.scene.Find<Prop>(facility.first);
+            Require(prop && prop->modelBinding == facility.second,
+                    "A recovery facility is using a generic decoration mesh");
+        }
     }
 
     void Capture(Game& game, int width, int height, const std::filesystem::path& file)
@@ -742,6 +912,9 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         VerifyPlanetSimulation();
         VerifySettlementRecovery();
         VerifyGardenRecovery();
+        VerifyChapterMechanics();
+        report << "PASS actual repair gates, workshop, supplies, perks, dash, survival and "
+                  "checkpoint\n";
         report << "PASS garden manual/autonomous delivery, pickup arbitration, pause and completion\n";
         report << "PASS autonomous NPC handover, repair, pause, player assistance and lasting results\n";
         report
@@ -865,6 +1038,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
 
         game.world = GameWorld(42);
         auto& w = game.world;
+        VerifyVillageArchitecture(w);
+        report << "PASS 5 architectural themes, 15 balanced home types, 15 landmarks, 3 facilities\n";
         game.SnapCamera();
         game.ClearInput();
         game.Tick(0);
@@ -988,10 +1163,17 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         report << "PASS UI click consumption, short click, release, map fire reset, letterbox "
                   "rejection\n";
 
-        // Navigation/story checks intentionally isolate combat; boss damage is tested separately below.
+        // Isolate navigation and story progression from enemy damage and perk selection.
         w.scene.Clear<Enemy>();
         w.scene.Clear<Projectile>();
         w.bossDefeated = true;
+        w.stats.perks = {true, true, true};
+        for (int step = 0;
+             step < 2000 && !(w.FacilityReady(0) && w.FacilityReady(1) && w.FacilityReady(2));
+             ++step)
+        {
+            w.Update(.1f);
+        }
         for (int i = 0; i < 3; ++i)
         {
             WalkTo(w, w.MemoryPosition(i));
@@ -1055,55 +1237,85 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
                 report << "PASS guarded relay, visited-only travel, all villages and safe map click\n";
             }
         }
-        Require(w.quest == 2, "Three relays did not unlock the boss objective");
-        w.bossDefeated = false;
-        WalkTo(w, w.CorePosition(), 1.2f);
-        w.Interact();
-        Require(w.bossActive && !w.choicePending, "Boss did not gate the final story choice");
-        size_t count = w.scene.Actors<Enemy>().size();
-        w.BeginBoss();
-        Require(w.scene.Actors<Enemy>().size() == count, "Boss was spawned twice");
-        w.SetPlayerPosition(w.bossHome + GameWorld::Unproject({-110, 0}));
-        Require(w.Walkable(w.PlayerPosition()), "Boss test firing position is obstructed");
-        w.invulnerability = 100;
-        w.stats.weaponTier = 20;
-        w.aim = {1, 0};
-        game.SnapCamera();
-        Capture(game, width, height, output / "04-boss.bmp");
-        for (int i = 0; i < 1500 && !w.bossDefeated; ++i)
+        Require(w.phase == ChapterPhase::Warning && w.RestoredCount() == 3,
+                "Three actual facility activations did not start the survival warning");
+        w.invulnerability = 1000;
+        w.Update(3);
+        Require(w.phase == ChapterPhase::Survival, "Warning did not lead to the survival phase");
+        for (int i = 0; i < 250; ++i)
         {
-            w.firing = true;
-            w.Update(.016f);
+            w.Update(.1f);
         }
-        w.firing = false;
-        Require(w.bossDefeated && !w.bossActive && w.kills > 0,
-                "Actual projectiles did not defeat boss");
-        Require(!w.scene.Actors<Loot>().empty(), "Boss did not drop rewards");
-        w.BeginBoss();
-        Require(w.scene.Actors<Enemy>().empty(), "Defeated boss respawned");
-        w.SetPlayerPosition(w.CorePosition() + Vec2{1, 0});
-        w.trail.clear();
-        w.SetCaptainPosition(w.PlayerPosition() + Vec2{.5f, .5f});
-        w.Interact();
-        FinishDialogue(w);
-        Require(w.choicePending && w.view == View::Dialogue, "Post-boss choice did not open");
-        Capture(game, width, height, output / "05-choice.bmp");
-        GameWorld alternate = w;
-        alternate.Choose(1);
-        FinishDialogue(alternate);
-        Require(alternate.quest == 3 && alternate.choice == 1, "Gradual opening branch failed");
-        w.Choose(0);
-        FinishDialogue(w);
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "04-survival.bmp");
+        w.invulnerability = 0;
+        w.dashRemaining = 0;
+        w.DamagePlayer(9999);
+        Require(w.view == View::Defeat, "Survival damage did not defeat the player");
+        game.Key('r', true);
+        Require(w.phase == ChapterPhase::Warning && w.RestoredCount() == 3 &&
+                    w.view == View::Explore && w.ValidatePlanet(),
+                "Normal retry input lost restored settlements");
+        w.invulnerability = 1000;
+        w.Update(3);
+        for (int i = 0; i < 1810 && w.phase == ChapterPhase::Survival; ++i)
+        {
+            w.Update(.1f);
+        }
+        Require(w.phase == ChapterPhase::DepartureReady && w.scene.Actors<Enemy>().empty(),
+                "180-second survival did not unlock a safe departure");
         WalkTo(w, w.ShipPosition(), 2.4f);
         w.Interact();
-        Require(w.view == View::Ending, "Return to ship did not finish level one");
-        Capture(game, width, height, output / "06-ending.bmp");
-        report << "PASS random-map routes, companion, memories, relays, boss damage/reward, both "
-                  "choices\n";
+        Require(w.view == View::Ending && w.phase == ChapterPhase::Departing,
+                "Ship interaction did not complete the chapter");
+        Capture(game, width, height, output / "06-departure.bmp");
+        const int departingLevel = w.stats.level, departingScrap = w.stats.scrap;
+        game.Key(13, true);
+        game.Tick(0);
+        Require(w.planetIndex == 1 && w.view == View::Explore && w.stats.level == departingLevel &&
+                    w.stats.scrap == departingScrap && w.ValidateNavigation() && w.ValidatePlanet(),
+                ("Ship departure failed: planet=" + std::to_string(w.planetIndex) +
+                 " view=" + std::to_string((int)w.view) +
+                 " level=" + std::to_string(w.stats.level) + "/" + std::to_string(departingLevel) +
+                 " scrap=" + std::to_string(w.stats.scrap) + "/" + std::to_string(departingScrap) +
+                 " navigation=" + std::to_string(w.ValidateNavigation()) +
+                 " planetValid=" + std::to_string(w.ValidatePlanet()))
+                    .c_str());
+        Capture(game, width, height, output / "14-ruins-arrival.bmp");
+        game.Key('m', true);
+        Capture(game, width, height, output / "15-ruins-map.bmp");
+        game.Key('m', true);
+        report << "PASS real facility activation, 180-second survival, retry, ship and second "
+                  "planet\n";
+
+        game.world = GameWorld(42);
+        w.Start();
+        w.GainExperience(60);
+        game.Tick(0);
+        Require(w.view == View::Perks, "Normal level-up entry did not open the perk menu");
+        Capture(game, width, height, output / "16-perk-choice.bmp");
+        const int shotsBeforeChoice = w.shotsFired;
+        game.MouseButton(700, 320, true);
+        game.MouseButton(700, 320, false);
+        game.Tick(0);
+        Require(w.stats.perks[0] && w.view == View::Explore && w.shotsFired == shotsBeforeChoice,
+                "Perk click did not choose the perk or leaked a shot");
+        w.planet.harbor.complete = true;
+        w.stats.scrap = 30;
+        w.SetPlayerPosition(w.scene.Find(w.planet.harbor.terminal)->Position() + Vec2{0, 1.2f});
+        game.Key('e', true);
+        Require(w.view == View::Shop, "Workshop interaction did not open the shop");
+        Capture(game, width, height, output / "17-workshop.bmp");
+        game.Key('2', true);
+        Require(w.stats.weaponTier == 1 && w.stats.scrap == 18, "Workshop purchase input failed");
+        game.Key(27, true);
+        Require(w.view == View::Explore, "Closing the workshop did not restore exploration");
 
         game.world = GameWorld(42);
         w.Start();
         w.scene.Clear<Enemy>();
+        w.stats.perks = {true, true, true};
         for (int i = 0; i < 1000 && w.planet.recovery.stage != RecoveryStage::HandingOver; ++i)
         {
             w.Update(.1f);
@@ -1127,7 +1339,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         Capture(game, width, height, output / "11-recovery-journal.bmp");
         game.Key('j', true);
         game.Key(GlfwInput::Character(GLFW_KEY_TAB), true);
-        Require(w.planet.gardenSelected, "Tab did not select the garden project through normal input");
+        Require((w.planet.selectedProject == 1),
+                "Tab did not select the garden project through normal input");
         for (int i = 0; i < 1500 && w.planet.garden.stage != GardenStage::Complete; ++i)
         {
             w.Update(.1f);
@@ -1141,10 +1354,23 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.Key('j', true);
         Capture(game, width, height, output / "13-garden-journal.bmp");
         game.Key(GlfwInput::Character(GLFW_KEY_TAB), true);
-        Require(!w.planet.gardenSelected && w.view == View::Journal,
+        Require(w.planet.selectedProject == 2 && w.view == View::Journal,
                 "Journal project selection did not preserve the current UI");
         game.Key('j', true);
 
+        game.world = GameWorld(42);
+        w.Start();
+        w.stats.perks = {true, true, true};
+        for (int village = 0; village < PlanetRules::VillageCount; ++village)
+        {
+            w.SetPlayerPosition(w.rooms[village] + Vec2{0, -4});
+            w.SetCaptainPosition(w.PlayerPosition() + Vec2{-.5f, .7f});
+            game.SnapCamera();
+            game.Tick(0);
+            Capture(game, width, height,
+                    output / ("20-village-" + std::to_string(village) + ".bmp"));
+        }
+        report << "PASS rendered all 5 regional architecture layouts\n";
         game.world = GameWorld(42);
         w.Start();
         w.SetPlayerPosition(w.rooms[1]);

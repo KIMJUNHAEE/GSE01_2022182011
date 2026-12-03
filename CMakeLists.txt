@@ -114,6 +114,9 @@ set(game_sources
     ShaderLoader.cpp
     GameWorld.cpp
     LevelOne.cpp
+    Chapter.cpp
+    ChapterUI.cpp
+    GameUI.cpp
     PlanetGeneration.cpp
     PlanetSimulation.cpp
     ModelAsset.cpp

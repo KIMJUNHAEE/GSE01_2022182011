@@ -74,6 +74,24 @@ struct GardenRecovery
     std::vector<std::wstring> history;
 };
 
+struct HarborRecovery
+{
+    ActorId carrier = InvalidActor, cargo = InvalidActor, terminal = InvalidActor;
+    bool collected = false, complete = false;
+    float workTime = 0;
+    std::vector<std::wstring> history;
+};
+
+enum class ChapterPhase
+{
+    Restoring,
+    Warning,
+    Survival,
+    DepartureReady,
+    Departing,
+    Ruins
+};
+
 // Only observations carried by letters or travellers enter another village's knowledge.
 struct VillageNews
 {
@@ -133,7 +151,8 @@ struct PlanetState
 {
     SettlementRecovery recovery;
     GardenRecovery garden;
-    bool gardenSelected = false;
+    HarborRecovery harbor;
+    int selectedProject = 0;
     std::array<VillageState, PlanetRules::VillageCount> villages;
     std::map<ActorId, ResidentProfile> residents;
     std::map<ActorId, NpcHome> homes;

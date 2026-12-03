@@ -146,6 +146,10 @@ namespace
     {
         switch (value)
         {
+            case View::Perks:
+                return "perks";
+            case View::Shop:
+                return "shop";
             case View::Title:
                 return "title";
             case View::Explore:
@@ -357,6 +361,10 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     }
     for (const auto& profile : world.monitoring.villages)
     {
+        if (world.planetIndex != 0 && profile.id != 0)
+        {
+            continue;
+        }
         Object village, bounds;
         village.Num("id", profile.id);
         village.Text("name", profile.name);
@@ -507,7 +515,13 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     progress.Num("gardenStage", (int)world.planet.garden.stage);
     progress.Bool("gardenRestored", world.planet.garden.stage == GardenStage::Complete);
     progress.Bool("gardenDeliveredByPlayer", world.planet.garden.deliveredByPlayer);
-    progress.Text("selectedProject", world.planet.gardenSelected ? "garden" : "water_supply");
+    progress.Num("selectedProject", world.planet.selectedProject);
+    progress.Num("chapterPhase", (int)world.phase);
+    progress.Num("planetIndex", world.planetIndex);
+    progress.Num("survivalRemaining", world.survivalRemaining);
+    progress.Bool("harborRestored", world.planet.harbor.complete);
+    player.Num("scrap", world.stats.scrap);
+    player.Num("supplies", world.stats.supplies);
     root.Num("schemaVersion", 1);
     root.Text("type", "world_snapshot");
     root.Text("sessionId", world.monitoring.sessionId);

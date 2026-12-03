@@ -37,24 +37,37 @@ def verify(seed, extreme=None):
     bounds = (-30, -125, spacing * 2 + 17, 24)
     x0, y0, x1, y1 = bounds
     obstacles, entrances = [], []
-    for vx, vy in centers:
+    for village, (vx, vy) in enumerate(centers):
         assert x0 <= vx - radius and vx + radius <= x1
         assert y0 <= vy - radius and vy + radius <= y1
-        for sx, sy in itertools.product(slots, repeat=2):
-            obstacles.append((vx + sx, vy + sy, 1.8, 1.6))
-            entrances.append((vx + sx, vy + sy + 1.5))
+        for row, sy in enumerate(slots):
+            for column, sx in enumerate(slots):
+                side, lane = (1 if row % 2 == 0 else -1), (1 if column % 2 == 0 else -1)
+                offsets = [(.25*side, 0), (0, .2*lane), (.35*side, 0),
+                           (0, .25*lane), (.2*side, 0)]
+                dx, dy = offsets[village]
+                style = (column + row*2 + village) % 3
+                width, depth = [2.2, 2, 2.4][style], [1.8, 2, 1.7][style]
+                obstacles.append((vx + sx + dx, vy + sy + dy, width, depth))
+                entrances.append((vx + sx + dx, vy + sy + dy + 1.5))
         # Read the real authored scenery rows, so added buildings are included in reachability checks.
         number = r"(-?(?:\d+(?:\.\d*)?|\.\d+))f?"
         rows = re.findall(
-            r"\{PropKind::\w+,\s*\{" + number + r",\s*" + number + r"\},\s*" +
+            r"\{(\d+),\s*PropKind::\w+,\s*\{" + number + r",\s*" + number + r"\},\s*" +
             number + r",\s*" + number + r",\s*" + number +
             r',\s*"([^"]+)",\s*(true|false)\}', SOURCE)
-        assert len(rows) == 9, "Scenery parser must cover every authored village prop"
-        for sx, sy, width, depth, height, binding, solid in rows:
+        assert len(rows) == 25, "Scenery parser must cover every authored village prop"
+        assert all(sum(int(r[0]) == i for r in rows) == 5 for i in range(5))
+        for owner, sx, sy, width, depth, height, binding, solid in rows:
+            if int(owner) != village:
+                continue
             if solid == "true":
                 obstacles.append((vx + float(sx), vy + float(sy), float(width), float(depth)))
     obstacles.append((centers[0][0]-7, centers[0][1]+.5, 3, 2.5))
     obstacles.append((centers[4][0] - 2, centers[4][1] + 1.5, .8, .8))
+    # Actual quest facilities are obstacles as well as interaction targets.
+    for village, width, depth in ((1, .8, .8), (2, 1.2, .7), (3, 1.2, 1)):
+        obstacles.append((centers[village][0], centers[village][1]+5, width, depth))
     for vx, vy in centers[1:4]:
         obstacles.append((vx + 1.5, vy - 1.5, .55, .55))
     buckets = {}
@@ -99,6 +112,7 @@ def verify(seed, extreme=None):
                      (centers[4][0]-2, centers[4][1]+1.5, 1.8)]
     for vx, vy in centers[1:4]:
         interactables.extend(((vx+1.5, vy-1.5, 1.8), (vx-2, vy-2, 1.8)))
+        interactables.append((vx, vy+5, 1.8))
     for px, py, reach in interactables:
         assert any((x, y) in visited and math.dist((px, py), (x, y)) < reach
                    for x in range(round(px)-3, round(px)+4)

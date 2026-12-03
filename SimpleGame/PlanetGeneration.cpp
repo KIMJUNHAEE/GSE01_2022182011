@@ -8,6 +8,7 @@ namespace
 {
     struct VillageScenery
     {
+        int village;
         PropKind kind;
         Vec2 offset;
         float width, depth, height;
@@ -15,18 +16,69 @@ namespace
         bool solid;
     };
 
-    // Keep the center, residential entrances and the ship's arrival area clear.
+    // Landmarks occupy pockets between homes. Central plazas, doors and quest sites stay open.
     const VillageScenery scenery[] = {
-        {PropKind::Habitat, {-5.5f, -5.5f}, 2.4f, 2.2f, 70, "Environment.Workshop", true},
-        {PropKind::Archive, {5.5f, -5.5f}, 2.4f, 2.2f, 90, "Prop.Archive", true},
-        {PropKind::Habitat, {0, -11}, 1.4f, 1.4f, 140, "Environment.ControlSpire", true},
-        {PropKind::Habitat, {0, 15.5f}, 3, .8f, 110, "Environment.Checkpoint", false},
-        {PropKind::Crate, {5.5f, 0}, .85f, .8f, 34, "Prop.Crate", true},
-        {PropKind::Crate, {6.5f, .7f}, .68f, .7f, 36, "Environment.Barrel", true},
-        {PropKind::Crate, {-2, 5.5f}, 1.35f, .49f, 45, "Environment.Bench", false},
-        {PropKind::Tree, {2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
-        {PropKind::Tree, {0, -14}, 1.1f, .89f, 92, "Environment.Antenna", true},
+        {0,
+         PropKind::Habitat,
+         {-5.5f, -5.5f},
+         3.2f,
+         2.2f,
+         90,
+         "Village.Nomad.MaintenanceHangar",
+         true},
+        {0, PropKind::Habitat, {5.5f, -5.5f}, 2.5f, 2, 85, "Village.Nomad.FuelDepot", true},
+        {0, PropKind::Habitat, {0, -11}, 2.6f, 2.2f, 100, "Village.Nomad.FlightOffice", true},
+        {0, PropKind::Crate, {5.5f, 0}, .85f, .8f, 34, "Prop.Crate", true},
+        {0, PropKind::Crate, {-2, 5.5f}, 1.35f, .49f, 45, "Environment.Bench", false},
+        {1, PropKind::Habitat, {-5.5f, -5.5f}, 2, 2, 120, "Village.Residential.WaterTower", true},
+        {1, PropKind::Habitat, {5.5f, -5.5f}, 2.8f, 2, 85, "Village.Residential.Clinic", true},
+        {1, PropKind::Habitat, {0, 11}, 3, 2.2f, 95, "Village.Residential.CommunityHall", true},
+        {1, PropKind::Crate, {-2, 5.5f}, 1.35f, .49f, 45, "Environment.Bench", false},
+        {1, PropKind::Tree, {2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
+        {2, PropKind::Habitat, {-5.5f, -5.5f}, 3, 2.2f, 90, "Village.Garden.Greenhouse", true},
+        {2, PropKind::Habitat, {5.5f, 5.5f}, 2.6f, 2, 100, "Village.Garden.SeedBank", true},
+        {2, PropKind::Habitat, {0, -11}, 2.1f, 2, 130, "Village.Garden.IrrigationMill", true},
+        {2, PropKind::Tree, {-2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
+        {2, PropKind::Tree, {2, 5.5f}, 1.2f, .65f, 42, "Environment.Planter", false},
+        {3, PropKind::Habitat, {5.5f, -5.5f}, 3, 2.1f, 95, "Village.Harbor.Warehouse", true},
+        {3, PropKind::Habitat, {-5.5f, -5.5f}, 3.2f, 2.1f, 120, "Village.Harbor.CargoCrane", true},
+        {3, PropKind::Habitat, {0, 11}, 3.2f, 2.2f, 80, "Village.Harbor.TradeExchange", true},
+        {3, PropKind::Crate, {5.5f, 0}, .85f, .8f, 34, "Prop.Crate", true},
+        {3, PropKind::Crate, {6.5f, .7f}, .68f, .7f, 36, "Environment.Barrel", true},
+        {4, PropKind::Habitat, {-5.5f, 5.5f}, 2.8f, 2.1f, 120, "Village.Spire.GridControl", true},
+        {4, PropKind::Archive, {5.5f, -5.5f}, 2.8f, 2.1f, 115, "Village.Spire.SignalArchive", true},
+        {4, PropKind::Habitat, {0, -11}, 1.8f, 1.8f, 150, "Village.Spire.TrackingBeacon", true},
+        {4, PropKind::Habitat, {0, 15.5f}, 3, .8f, 110, "Environment.Checkpoint", false},
+        {4, PropKind::Tree, {0, -14}, 1.1f, .89f, 92, "Environment.Antenna", true},
     };
+
+    const char* homeBindings[][3] = {
+        {"Village.Nomad.Home0", "Village.Nomad.Home1", "Village.Nomad.Home2"},
+        {"Village.Residential.Home0", "Village.Residential.Home1", "Village.Residential.Home2"},
+        {"Village.Garden.Home0", "Village.Garden.Home1", "Village.Garden.Home2"},
+        {"Village.Harbor.Home0", "Village.Harbor.Home1", "Village.Harbor.Home2"},
+        {"Village.Spire.Home0", "Village.Spire.Home1", "Village.Spire.Home2"},
+    };
+
+    Vec2 HomeOffset(int village, int row, int column)
+    {
+        // Stagger separate streets without disturbing the village crossroads or door clearance.
+        const float side = row % 2 == 0 ? 1.f : -1.f;
+        const float lane = column % 2 == 0 ? 1.f : -1.f;
+        switch (village)
+        {
+            case 0:
+                return {.25f * side, 0};
+            case 1:
+                return {0, .2f * lane};
+            case 2:
+                return {.35f * side, 0};
+            case 3:
+                return {0, .25f * lane};
+            default:
+                return {.2f * side, 0};
+        }
+    }
 } // namespace
 
 void GameWorld::GeneratePlanet()
@@ -121,7 +173,7 @@ void GameWorld::GeneratePlanet()
     auto addNature = [&](PropKind kind, Vec2 position)
     {
         const int variant = int(nature() % 48);
-        const float height = kind == PropKind::Tree ? 53.f + 7 * (variant % 6)
+        const float height = kind == PropKind::Tree   ? 53.f + 7 * (variant % 6)
                              : kind == PropKind::Rock ? 18.f + 3 * (variant % 6)
                                                       : 13.f + 2 * (variant % 6);
         Spawn(Prop(kind, position, .8f, .8f, height, variant, false));
@@ -152,7 +204,7 @@ void GameWorld::GeneratePlanet()
             }
         }
     }
-    for (const auto& village : rooms)
+    for (int village = 0; village < PlanetRules::VillageCount; ++village)
     {
         // Pockets between house rows leave entrances and the central crossroads open.
         const float pockets[] = {-15.5f, -10.5f, -5.5f, 5.5f, 10.5f, 15.5f};
@@ -160,13 +212,26 @@ void GameWorld::GeneratePlanet()
         {
             for (float y : pockets)
             {
-                if (std::abs(x) == 5.5f && y == -5.5f)
+                const bool occupied =
+                    std::any_of(std::begin(scenery), std::end(scenery),
+                                [&](const VillageScenery& item)
+                                {
+                                    return item.village == village &&
+                                           std::abs(x - item.offset.x) < item.width * .5f + 1 &&
+                                           std::abs(y - item.offset.y) < item.depth * .5f + 1;
+                                });
+                if (occupied)
                 {
-                    // The workshop and archive occupy these pockets.
                     continue;
                 }
-                addNature(nature() % 3 ? PropKind::Tree : PropKind::Rock, village + Vec2{x, y});
-                addNature(PropKind::GroundCover, village + Vec2{x + .8f, y - .6f});
+                // Working docks and controlled districts have less vegetation than the garden.
+                if ((village == 3 || village == 4) && nature() % 3 != 0)
+                {
+                    continue;
+                }
+                addNature(nature() % 3 ? PropKind::Tree : PropKind::Rock,
+                          rooms[village] + Vec2{x, y});
+                addNature(PropKind::GroundCover, rooms[village] + Vec2{x + .8f, y - .6f});
             }
         }
     }
@@ -186,10 +251,16 @@ void GameWorld::GenerateVillagers()
         {
             for (float x : slots)
             {
-                Vec2 position = rooms[village] + Vec2{x, y};
-                ActorId house = Spawn(Prop(PropKind::Habitat, position, 1.8f, 1.6f,
-                                           58.f + random() % 28, number % 3))
-                                    .Id();
+                const int row = number / 6;
+                const int column = number % 6;
+                const int style = (column + row * 2 + village) % 3;
+                Vec2 position = rooms[village] + Vec2{x, y} + HomeOffset(village, row, column);
+                const float widths[] = {2.2f, 2, 2.4f};
+                const float depths[] = {1.8f, 2, 1.7f};
+                Prop building(PropKind::Habitat, position, widths[style], depths[style],
+                              58.f + random() % 28, style);
+                building.modelBinding = homeBindings[village][style];
+                ActorId house = Spawn(building).Id();
                 NpcHome home;
                 home.actor = house;
                 home.village = village;
@@ -229,6 +300,10 @@ void GameWorld::GenerateVillagers()
             Prop(PropKind::Lamp, rooms[village] + Vec2{-1, 0}, .12f, .12f, 60, village % 2, false));
         for (const auto& item : scenery)
         {
+            if (item.village != village)
+            {
+                continue;
+            }
             Prop prop(item.kind, rooms[village] + item.offset, item.width, item.depth, item.height,
                       0, item.solid);
             prop.modelBinding = item.binding;
@@ -239,6 +314,11 @@ void GameWorld::GenerateVillagers()
 
 bool GameWorld::ValidatePlanet() const
 {
+    if (planetIndex != 0)
+    {
+        return planet.residents.empty() && planet.homes.empty() && Walkable(PlayerPosition()) &&
+               Walkable(CaptainPosition(), .15f);
+    }
     if (planet.residents.size() != PlanetRules::VillageCount * PlanetRules::ResidentsPerVillage ||
         planet.homes.size() != PlanetRules::VillageCount * PlanetRules::HomesPerVillage)
     {

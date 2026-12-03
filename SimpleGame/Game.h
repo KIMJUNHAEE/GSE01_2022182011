@@ -92,9 +92,13 @@ private:
     void DrawEnemyWarning(const Enemy& enemy);
     void DrawAimGuide();
     void CombatHUD();
+    void ChapterOverlay();
+    void UpgradeMenu();
     void Defeat();
     void HUD();
     void Map(float x, float y, float w, float h, bool full);
+    void MapScreen();
+    void PauseMenu();
     void Dialogue();
     void Journal();
     void Title();

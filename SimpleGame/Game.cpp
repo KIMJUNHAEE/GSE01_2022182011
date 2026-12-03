@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Game.h"
 #include "RenderStats.h"
+#include "UiKit.h"
 #include <cmath>
 #include <algorithm>
 #include <cwctype>
@@ -119,6 +120,8 @@ void Game::Tick(float dt)
     dt = Clamp(dt, 0, .05f);
     Vec2 input = {float((keys['d'] || arrows[3]) - (keys['a'] || arrows[2])),
                   float((keys['s'] || arrows[1]) - (keys['w'] || arrows[0]))};
+    world.pursuitSpawnRadius =
+        ((std::max)(renderer.View().width, renderer.View().height) + 400) / zoom;
     world.Move(input, dt, running);
     zoom += (desiredZoom - zoom) * (1 - std::exp(-dt * 8));
     if (world.view != View::Title)
@@ -142,6 +145,11 @@ void Game::Tick(float dt)
     shotPressed = false;
     UpdateCharacterModels();
     world.Update(dt);
+    if (world.view == View::Explore && world.PendingPerks() > 0)
+    {
+        world.view = View::Perks;
+        ClearInput();
+    }
     if (modelsEnabled)
     {
         UpdateModelBindings();
@@ -216,7 +224,10 @@ void Game::Key(unsigned char key, bool down)
     {
         if (key == 13)
         {
-            world = GameWorld();
+            const auto progression = world.stats;
+            world = GameWorld(world.mapSeed ^ 0x6ac1e581u, 1);
+            world.stats = progression;
+            world.Start();
             SnapCamera();
             arrival = 0;
             ClearInput();
@@ -227,8 +238,16 @@ void Game::Key(unsigned char key, bool down)
     {
         if (key == 'r' || key == 'n')
         {
+            if (key == 'r' && world.RetrySurvival())
+            {
+                SnapCamera();
+                ClearInput();
+                UpdateCharacterModels(true);
+                modelBindingRevision = uint64_t(-1);
+                return;
+            }
             uint32_t seed = key == 'r' ? world.mapSeed : 0;
-            world = GameWorld(seed);
+            world = GameWorld(seed, key == 'r' ? world.planetIndex : 0);
             world.Start();
             SnapCamera();
             arrival = 0;
@@ -238,6 +257,26 @@ void Game::Key(unsigned char key, bool down)
         {
             exitRequested = true;
         }
+        return;
+    }
+    if (world.view == View::Perks || world.view == View::Shop)
+    {
+        if (key >= '1' && key <= '3')
+        {
+            if (world.view == View::Perks)
+            {
+                world.ChoosePerk(key - '1');
+            }
+            else
+            {
+                world.BuyUpgrade(key - '1');
+            }
+        }
+        else if (world.view == View::Shop && (key == 27 || key == 'e'))
+        {
+            world.view = View::Explore;
+        }
+        ClearInput();
         return;
     }
     if (world.view == View::Dialogue)
@@ -282,7 +321,7 @@ void Game::Key(unsigned char key, bool down)
     }
     if (key == 9 && world.view != View::Pause)
     {
-        world.planet.gardenSelected = !world.planet.gardenSelected;
+        world.planet.selectedProject = (world.planet.selectedProject + 1) % 3;
         ClearInput();
         return;
     }
@@ -307,6 +346,15 @@ void Game::Key(unsigned char key, bool down)
     if (key == 'q')
     {
         world.Scan();
+    }
+    if (world.view == View::Explore && key == ' ')
+    {
+        world.Dash({float(keys['d'] - keys['a'] + arrows[3] - arrows[2]),
+                    float(keys['s'] - keys['w'] + arrows[1] - arrows[0])});
+    }
+    if (key == 'h')
+    {
+        world.UseSupply();
     }
 }
 
@@ -356,6 +404,19 @@ void Game::Click(float x, float y)
     {
         world.Start();
         arrival = 0;
+    }
+    else if ((world.view == View::Perks || world.view == View::Shop) && x >= 420 && x <= 1020 &&
+             y >= 280 && y < 580)
+    {
+        const int index = (int)(y - 280) / 100;
+        if (world.view == View::Perks)
+        {
+            world.ChoosePerk(index);
+        }
+        else
+        {
+            world.BuyUpgrade(index);
+        }
     }
     else if (world.view == View::Dialogue)
     {
@@ -981,379 +1042,100 @@ void Game::WorldScene()
     DrawAimGuide();
 }
 
-void Game::Panel(float x, float y, float w, float h, float alpha)
-{
-    canvas.Rect(x, y, w, h, Ink.Fade(alpha));
-    canvas.Line({x, y}, {x + w, y}, Color(0x91b4b5, .25f));
-    canvas.Line({x, y + h}, {x + w, y + h}, Color(0x91b4b5, .15f));
-    canvas.Line({x, y}, {x, y + 12}, Gold.Fade(.7f));
-    canvas.Line({x, y}, {x + 12, y}, Gold.Fade(.7f));
-    canvas.Line({x + w, y + h}, {x + w, y + h - 12}, Gold.Fade(.4f));
-}
-
-void Game::Marker(Vec2 p, Color c, float size)
-{
-    canvas.Quad(p + Vec2{0, -size}, p + Vec2{size, 0}, p + Vec2{0, size}, p + Vec2{-size, 0}, c);
-    canvas.Quad(p + Vec2{0, -size * .48f}, p + Vec2{size * .48f, 0}, p + Vec2{0, size * .48f},
-                p + Vec2{-size * .48f, 0}, Ink);
-}
-
-void Game::CenterText(float x, float y, const std::wstring& text, int size, Color c, bool bold)
-{
-    canvas.Text(x - canvas.Measure(text, size, bold) / 2, y, text, size, c, bold);
-}
-
-void Game::Keycap(float x, float y, const std::wstring& key, bool active)
-{
-    canvas.Rect(x, y, 28, 27, Color(active ? 0x365b5f : 0x1b3039, .95f));
-    canvas.Line({x, y + 26}, {x + 28, y + 26}, active ? Teal : Muted.Fade(.6f));
-    CenterText(x + 14, y + 3, key, 14, White);
-}
-
-void Game::Paragraph(float x, float y, const std::wstring& text, float width, int size, Color color,
-                     float lineHeight)
-{
-    // Wrap at word boundaries; explicit newlines are honored for journal paragraphs.
-    std::wstring line, word;
-    auto append = [&]()
-    {
-        if (word.empty())
-        {
-            return;
-        }
-        if (!line.empty() && canvas.Measure(line + word, size) > width)
-        {
-            canvas.Text(x, y, line, size, color);
-            y += lineHeight;
-            line.clear();
-        }
-        line += word;
-        word.clear();
-    };
-    for (wchar_t ch : text)
-    {
-        if (ch == L'\n')
-        {
-            append();
-            canvas.Text(x, y, line, size, color);
-            y += lineHeight;
-            line.clear();
-        }
-        else
-        {
-            word += ch;
-            if (ch == L' ')
-            {
-                append();
-            }
-        }
-    }
-    append();
-    if (!line.empty())
-    {
-        canvas.Text(x, y, line, size, color);
-    }
-}
-
 void Game::Map(float x, float y, float w, float h, bool full)
 {
+    // Same marker language as the HUD: amber = 할 일, green = 완료, red = 위험, blue = 동료.
     const auto layout = LayoutMap(world.districts, x, y, w, h, full ? 28.f : 7.f);
     auto point = [&](Vec2 grid) { return layout.Point(grid); };
     const bool travel = full && world.CanFastTravel();
     const int hovered = travel && mouseInside ? world.VillageAt(layout.GridAt(mouse)) : -1;
     for (const auto& district : world.districts)
     {
-        int tile = district.kind;
-        Color color(tile == 6   ? 0x273c35
-                    : tile == 2 ? 0x46665b
-                    : tile == 5 ? 0x677571
-                    : tile == 3 ? 0x665054
-                                : 0x42565e,
-                    .9f);
+        const int tile = district.kind;
+        Color color(tile == 6   ? 0x1f2a26   // wilderness
+                    : tile == 5 ? 0x3a4250   // roads
+                    : tile == 0 ? 0x2c3a52   // landing site
+                    : tile == 3 ? 0x4a3b45   // harbor
+                    : tile == 2 ? 0x2f4a3c   // garden
+                                : 0x34404f,  // settlements
+                    .95f);
         if (district.kind == hovered && world.HasVisitedVillage(hovered))
         {
-            color = Teal.Fade(.43f);
+            color = Ui::Accent.Fade(.45f);
         }
         canvas.Quad(point({district.x0 - .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y1 + .5f}),
                     point({district.x0 - .5f, district.y1 + .5f}), color);
     }
-    for (int i = 0; i < 3; ++i)
+    const float s = full ? 1.f : .45f;
+    auto diamond = [&](Vec2 p, float size, Color c)
     {
-        Marker(point(world.RelayPosition(i)), world.restored[i] ? Teal : Gold, full ? 7.f : 3.f);
+        Ui::Diamond(canvas, p, size * s + 1.5f, Ui::Ink);
+        Ui::Diamond(canvas, p, size * s, c);
+    };
+    const int signals = world.planetIndex == 0 ? 3 : 0;
+    for (int i = 0; i < signals; ++i)
+    {
+        diamond(point(world.RelayPosition(i)), 8, world.restored[i] ? Ui::Health : Ui::Accent);
     }
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < signals; ++i)
     {
         if (!world.found[i])
         {
-            canvas.Ellipse(point(world.MemoryPosition(i)), full ? 3.f : 1.5f, full ? 3.f : 1.5f,
-                           White.Fade(.6f));
+            canvas.Ellipse(point(world.MemoryPosition(i)), 3.5f * s, 3.5f * s, Ui::Text.Fade(.8f));
         }
     }
-    Marker(point(world.CorePosition()), world.bossDefeated ? Teal : Color(0xf17d7c),
-           full ? 9.f : 4.f);
-    if (world.planet.recovery.stage != RecoveryStage::Complete)
+    diamond(point(world.CorePosition()), 9, world.bossDefeated ? Ui::Health : Ui::Danger);
+    if (world.planetIndex == 0 && world.planet.recovery.stage != RecoveryStage::Complete)
     {
-        Marker(point(world.RecoveryObjective()), Teal, full ? 6.f : 3.f);
+        diamond(point(world.RecoveryObjective()), 6, Ui::Accent.Fade(.8f));
     }
-    if (world.planet.garden.stage != GardenStage::Complete)
+    if (world.planetIndex == 0 && world.planet.garden.stage != GardenStage::Complete)
     {
-        Marker(point(world.GardenObjective()), Color(0xa8c98c), full ? 6.f : 3.f);
+        diamond(point(world.GardenObjective()), 6, Ui::Accent.Fade(.8f));
     }
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
-        canvas.Ellipse(point(enemy.Position()), full ? 3.f : 1.5f, full ? 3.f : 1.5f,
-                       Color(0xf17d7c));
+        canvas.Ellipse(point(enemy.Position()), 3.5f * s + .5f, 3.5f * s + .5f, Ui::Danger);
     }
-    canvas.Ellipse(point(world.CaptainPosition()), full ? 4.f : 2.f, full ? 4.f : 2.f, Gold);
-    Vec2 p = point(world.PlayerPosition());
-    canvas.Glow(p, full ? 21.f : 9.f, full ? 21.f : 9.f, Teal.Fade(.5f));
-    canvas.Triangle(p + Vec2{0, -6}, p + Vec2{4, 4}, p + Vec2{-4, 4}, White);
-    if (full)
-    {
-        for (const auto& village : world.planet.villages)
-        {
-            int population = 0;
-            for (const auto& entry : world.planet.residents)
-            {
-                population += entry.second.village == village.id;
-            }
-            const Vec2 center = point(village.center);
-            const bool visited = world.HasVisitedVillage(village.id);
-            if (travel && visited)
-            {
-                const Vec2 icon = center + Vec2{0, -14};
-                canvas.Ellipse(icon, 7, 7, Ink);
-                Marker(icon, village.id == hovered ? White : Teal, 4);
-            }
-            Vec2 v = point(village.center + Vec2{0, 13});
-            CenterText(v.x, v.y,
-                       world.monitoring.villages[village.id].name + L" · " +
-                           (visited ? std::to_wstring(population) + L"명" : L"미방문"),
-                       12, visited ? White : Muted);
-        }
-        CenterText(x + w * .5f, y + h + 12,
-                   L"이웃 마을 중심 간 도보 약 30초 · 편지는 배달부가 도착한 뒤 전달됩니다.", 12,
-                   Gold);
-    }
-}
-
-void Game::HUD()
-{
-    // Sparse typography at the edges leaves the center of the world unobstructed.
-    canvas.Text(42, 31, L"S T A R   D R I F T E R", 15, White, true);
-    canvas.Text(42, 61, L"CHAPTER 01   /   아직 꺼지지 않은 별", 12, Gold);
-    canvas.Line({42, 88}, {292, 88}, Gold.Fade(.32f));
-    canvas.Text(41, 100, L"ELYSIUM", 34, White, true);
-    canvas.Text(43, 146, world.Region() + L"  ·  통제된 행성", 14, Muted);
-    Panel(42, 193, 306, 107, .8f);
-    Marker({61, 216}, Gold, 4);
-    canvas.Text(75, 205, L"현재의 여정", 12, Gold);
-    Paragraph(60, 232, world.ObjectiveText(), 270, 16, White, 26);
-    canvas.Text(60, 274, L"J  항해 일지    ·    M  행성 지도", 11, Muted);
-    Panel(42, 473, 306, 150, .8f);
-    canvas.Text(60, 484, L"TAB 의뢰 전환  /  주거구역 · 정원", 12, Teal);
-    Paragraph(60, 512, world.ProjectText(), 270, 14, White, 23);
-    Paragraph(60, 560, world.ProjectHint(), 270, 12, Muted, 20);
-    Panel(1190, 34, 207, 187, .82f);
-    canvas.Text(1205, 43, L"S E C T O R   0 7", 11, Muted);
-    canvas.Text(1363, 42, L"M", 12, Gold);
-    Map(1199, 69, 187, 119, false);
-    canvas.Line({1205, 192}, {1382, 192}, Muted.Fade(.2f));
-    canvas.Text(1205, 199, L"신호 연결  " + std::to_wstring(world.RestoredCount()) + L" / 3", 11,
-                Teal);
-    // Quest marker stays within the safe gameplay area when its destination is off screen.
-    Vec2 target = P(world.Objective(), 92), screen = target;
-    screen.x = Clamp(screen.x, 385, 1135);
-    screen.y = Clamp(screen.y, 165, 714);
-    if (GameWorld::Distance(world.PlayerPosition(), world.Objective()) > 2)
-    {
-        canvas.Glow(screen, 22, 22, Gold.Fade(.15f));
-        Marker(screen, Gold, 7);
-        int distance = (int)(GameWorld::Distance(world.PlayerPosition(), world.Objective()) * 10);
-        CenterText(screen.x, screen.y + 13, std::to_wstring(distance) + L" m", 12, Gold);
-        if (GameWorld::Distance(screen, target) > 10)
-        {
-            Vec2 d = target - screen;
-            float len = GameWorld::Distance(d, {});
-            d = d * (1 / len);
-            canvas.Line(screen + d * 15, screen + d * 23, Gold, 1.5f);
-        }
-    }
-    // Crew cards: protagonist and one captain, matching the reduced design scope.
-    Panel(42, 788, 246, 73, .85f);
-    Portrait(54, 801, 43, 49, 0);
-    canvas.Text(109, 796, L"리브  Lv." + std::to_wstring(world.stats.level), 16, White, true);
-    canvas.Text(109, 819,
-                L"HP " + std::to_wstring((int)world.stats.health) + L" / " +
-                    std::to_wstring((int)world.stats.MaxHealth()),
-                11, Teal);
-    canvas.Rect(109, 844, 162, 5, Color(0x293d45));
-    canvas.Rect(109, 844, 162 * world.stats.health / world.stats.MaxHealth(), 5,
-                world.stats.health < world.stats.MaxHealth() * .3f ? Color(0xf17d7c) : Teal);
-    Panel(298, 788, 212, 73, .85f);
-    Portrait(310, 801, 43, 49, 1);
-    canvas.Text(365, 800, L"카엘", 17, White, true);
-    canvas.Text(365, 829, L"노마드의 선장", 11, Gold);
-    Panel(584, 794, 268, 66, .88f);
-    Keycap(601, 814, L"Q", world.scanCooldown <= 0);
-    canvas.Text(640, 804, L"공명 탐지", 14, White);
-    canvas.Text(640, 829,
-                world.scanCooldown <= 0 ? L"주변의 기억과 신호를 찾습니다" : L"재충전 중…", 11,
-                Muted);
-    canvas.Rect(600, 853, 233, 2, Color(0x344c53));
-    canvas.Rect(600, 853, 233 * (1 - world.scanCooldown / 5), 2, Teal);
-    canvas.Text(1070, 804, L"WASD  이동   /   SHIFT  달리기", 12, White.Fade(.85f));
-    canvas.Text(1000, 829, L"좌클릭  사격   /   휠  확대   /   ESC  일시정지", 11, Muted);
-    if (world.nearby != InvalidActor && world.view == View::Explore)
-    {
-        const auto label = world.NearbyText();
-        float width = canvas.Measure(label, 15) + 66;
-        Panel(720 - width / 2, 709, width, 43, .92f);
-        Keycap(731 - width / 2, 717, L"E", true);
-        canvas.Text(769 - width / 2, 719, label, 15, White);
-    }
-    if (world.toastTime > 0 && world.view == View::Explore)
-    {
-        float a = Clamp(world.toastTime, 0, 1);
-        float width = canvas.Measure(world.toast, 13) + 40;
-        canvas.Rect(720 - width / 2, 89, width, 37, Ink.Fade(.86f * a));
-        CenterText(720, 98, world.toast, 13, White.Fade(a));
-    }
-    if (arrival < 4.8f && world.view == View::Explore)
-    {
-        float a = Clamp(arrival * 1.5f, 0, 1) * Clamp(4.8f - arrival, 0, 1);
-        CenterText(720, 190, L"E L Y S I U M", 27, White.Fade(a));
-        CenterText(720, 231, L"아직 꺼지지 않은 별", 14, Gold.Fade(a));
-    }
-}
-
-void Game::Dialogue()
-{
-    canvas.Fill(Ink.Fade(.20f));
-    Panel(80, 620, 1280, 237, .97f);
-    if (world.dialogue.empty() && world.choicePending)
-    {
-        canvas.Text(115, 637, L"이 도시의 내일을 여는 방법", 21, White, true);
-        canvas.Text(115, 673,
-                    L"어떤 선택도 남은 문제를 없애지는 못합니다. 결정권은 주민에게 돌아갑니다.", 13,
-                    Muted);
-        for (int i = 0; i < 2; ++i)
-        {
-            float y = 699 + i * 66.f;
-            canvas.Rect(114, y, 1212, 55, Color(i == 0 ? 0x25413f : 0x273a41));
-            Keycap(130, y + 14, std::to_wstring(i + 1), true);
-            canvas.Text(176, y + 15,
-                        i == 0 ? L"지금 문을 열고, 주민 의회에 도시의 결정권을 돌려준다."
-                               : L"생명 유지 장치를 지키며, 주민 투표로 구역을 하나씩 개방한다.",
-                        18, White);
-        }
-        return;
-    }
-    if (world.dialogue.empty())
+    canvas.Ellipse(point(world.CaptainPosition()), 4.5f * s + .5f, 4.5f * s + .5f, Ui::Info);
+    const Vec2 p = point(world.PlayerPosition());
+    canvas.Glow(p, full ? 24.f : 11.f, full ? 24.f : 11.f, Ui::Text.Fade(.35f));
+    const float t = full ? 1.4f : 1.f;
+    canvas.Triangle(p + Vec2{0, -7 * t}, p + Vec2{5 * t, 5 * t}, p + Vec2{-5 * t, 5 * t}, Ui::Text);
+    if (!full)
     {
         return;
     }
-    const auto& line = world.dialogue.front();
-    int kind = line.speaker.find(L"카엘") != std::wstring::npos ? 1
-               : (line.speaker.find(L"세라") != std::wstring::npos ||
-                  line.speaker.find(L"주민") != std::wstring::npos)
-                   ? 2
-                   : (line.speaker.find(L"리브") != std::wstring::npos ? 0 : 3);
-    Portrait(101, 641, 123, 189, kind);
-    canvas.Text(253, 645, line.speaker, 18, Gold, true);
-    canvas.Line({254, 678}, {1315, 678}, Muted.Fade(.2f));
-    auto visible = line.text.substr(0, (size_t)typing);
-    Paragraph(253, 703, visible, 1045, 23, White, 38);
-    canvas.Text(1130, 818, L"E / SPACE   계속", 12, Muted);
-}
-
-void Game::Journal()
-{
-    canvas.Fill(Ink.Fade(.75f));
-    Panel(230, 106, 980, 685, .97f);
-    canvas.Text(275, 137, L"J O U R N A L   /   항해 일지", 16, Gold);
-    canvas.Text(274, 180, L"아직 꺼지지 않은 별", 32, White, true);
-    canvas.Text(275, 235, world.ProjectText(), 18, Teal);
-    const auto& history = world.ProjectHistory();
-    const size_t first = history.size() > 3 ? history.size() - 3 : 0;
-    for (size_t i = first; i < history.size(); ++i)
+    for (const auto& village : world.planet.villages)
     {
-        canvas.Text(275, 273 + float(i - first) * 24, history[i], 13, Muted);
+        if (village.id < 0)
+        {
+            continue;
+        }
+        int population = 0;
+        for (const auto& entry : world.planet.residents)
+        {
+            population += entry.second.village == village.id;
+        }
+        const Vec2 center = point(village.center);
+        const bool visited = world.HasVisitedVillage(village.id);
+        if (travel && visited)
+        {
+            const Vec2 icon = center + Vec2{0, -16};
+            canvas.Ellipse(icon, 10, 10, Ui::Ink.Fade(.9f));
+            Ui::Diamond(canvas, icon, 5, village.id == hovered ? Ui::Text : Ui::Accent);
+        }
+        const Vec2 v = point(village.center + Vec2{0, 13});
+        const std::wstring name = world.monitoring.villages[village.id].name;
+        const std::wstring detail = visited ? std::to_wstring(population) + L"명" : L"미방문";
+        const float nw = canvas.Measure(name, 13, true), dw = canvas.Measure(detail, 11);
+        const float bw = (std::max)(nw, dw) + 20;
+        Ui::RoundRect(canvas, v.x - bw * .5f, v.y - 4, bw, 40, 8, Ui::Ink.Fade(.78f));
+        Ui::Center(canvas, v.x, v.y, name, 13, visited ? Ui::Text : Ui::Sub, true);
+        Ui::Center(canvas, v.x, v.y + 18, detail, 11, visited ? Ui::Sub : Ui::Dim);
     }
-    canvas.Line({276, 349}, {1160, 349}, Muted.Fade(.25f));
-    canvas.Text(275, 374, L"현재 목표", 13, Gold);
-    canvas.Text(275, 403, world.ObjectiveText(), 21, White);
-    canvas.Text(275, 474, L"기억의 잔향   " + std::to_wstring(world.MemoryCount()) + L" / 3", 14,
-                Gold);
-    const wchar_t* notes[] = {L"항해 기록 — 이름을 잊어도, 내민 손은 누군가 기억한다.",
-                              L"정원의 편지 — 기다리는 것도 내가 고른 일이다.",
-                              L"삭제된 명령 — 보호는 선택권을 대체하지 않는다."};
-    for (int i = 0; i < 3; ++i)
-    {
-        canvas.Text(288, 518 + i * 47.f, world.found[i] ? notes[i] : L"아직 발견하지 못한 기록", 17,
-                    world.found[i] ? White : Muted.Fade(.55f));
-    }
-    canvas.Text(275, 663,
-                L"치명타 " + std::to_wstring((int)(world.stats.CriticalChance() * 100)) +
-                    L"%  ·  사거리 " + std::to_wstring((int)world.stats.Range()) +
-                    L"  ·  최대 레벨 80",
-                14, Teal);
-    canvas.Text(275, 696,
-                L"MAP SEED  " + std::to_wstring(world.mapSeed) +
-                    L"  ·  현재 탐사 내 성장 (종료 시 저장되지 않음)",
-                12, Muted);
-    canvas.Text(275, 738, L"TAB 의뢰 전환  ·  주거구역 / 정원", 12, Teal);
-    canvas.Text(1000, 730, L"J / ESC  닫기", 12, Gold);
-}
-
-void Game::Title()
-{
-    // Gradient is built from translucent bands so the illustrated sky remains visible.
-    for (int i = 0; i < 72; ++i)
-    {
-        canvas.Rect(i * 20.f, 0, 20, 900, Ink.Fade(.78f * (1 - i / 72.f)));
-    }
-    canvas.Text(106, 95, L"A JOURNEY TOWARD OUR OWN TOMORROW", 13, Gold);
-    canvas.Line({108, 134}, {188, 134}, Gold, .9f);
-    canvas.Text(100, 263, L"STAR", 84, White, true);
-    canvas.Text(100, 349, L"DRIFTER", 84, White, true);
-    canvas.Text(107, 462, L"기억을 잃어도, 내일은 선택할 수 있다.", 23, White);
-    canvas.Text(108, 510, L"CHAPTER 01    /    아직 꺼지지 않은 별", 14, Gold);
-    Panel(106, 581, 338, 67, .6f);
-    canvas.Text(130, 600, world.quest > 0 ? L"여정 계속" : L"여정 시작", 21, White);
-    canvas.Text(358, 608, L"ENTER  →", 12, Gold);
-    canvas.Text(108, 674, L"WASD  이동   ·   마우스 조준 / 좌클릭 사격   ·   E  상호작용", 13,
-                Muted);
-    canvas.Text(108, 701, L"M  지도   ·   J  항해 일지   ·   휠  확대·축소", 13, Muted);
-    canvas.Text(106, 836, L"2.5D EXPLORATION RPG", 11, Muted);
-    canvas.Text(1110, 836, L"LEVEL 01  /  FARM & FIGHT", 11, Muted);
-}
-
-void Game::Ending()
-{
-    canvas.Fill(Ink.Fade(.66f));
-    CenterText(720, 167, L"C H A P T E R   C O M P L E T E", 15, Gold);
-    CenterText(720, 236, L"창문 너머의 별", 49, White, true);
-    CenterText(720, 327,
-               world.choice == 0
-                   ? L"도시의 문이 열리고, 첫 번째 시민 의회가 시작되었습니다."
-                   : L"주민들이 투표한 첫 구역의 문이 열렸습니다. 다음 개방도 그들이 정합니다.",
-               19, White);
-    CenterText(720, 373,
-               L"모든 문제가 사라진 것은 아닙니다. 하지만 이제, 내일을 고르는 목소리가 있습니다.",
-               18, Muted);
-    canvas.Line({570, 433}, {870, 433}, Gold.Fade(.4f));
-    CenterText(720, 473, L"“네가 누구였는지보다, 지금 어디로 가고 싶은지가 더 궁금해.”", 21, White);
-    CenterText(720, 520, L"— 카엘, 노마드의 선장", 14, Gold);
-    CenterText(720, 583,
-               L"복구한 중계기  3 / 3       되찾은 기억  " + std::to_wstring(world.MemoryCount()) +
-                   L" / 3",
-               14, Muted);
-    CenterText(720, 697, L"ENTER   새로운 여정", 16, Gold);
-    CenterText(720, 805, L"첫 행성의 이야기는 여기까지입니다. 다음 행성은 후속 개발 범위입니다.",
-               13, Muted);
 }
 
 void Game::Render()
@@ -1397,30 +1179,18 @@ void Game::Render()
     {
         HUD();
         CombatHUD();
-        if (world.view == View::Dialogue)
+        ChapterOverlay();
+        if (world.view == View::Perks || world.view == View::Shop)
+        {
+            UpgradeMenu();
+        }
+        else if (world.view == View::Dialogue)
         {
             Dialogue();
         }
         else if (world.view == View::Map)
         {
-            canvas.Fill(Ink.Fade(.72f));
-            Panel(175, 92, 1090, 715, .98f);
-            canvas.Text(218, 123, L"E L Y S I U M   /   행성 지도", 22, White, true);
-            canvas.Text(220, 170, world.ObjectiveText(), 16, Gold);
-            const bool travel = world.CanFastTravel();
-            canvas.Text(220, 200,
-                        travel ? L"빠른 이동  ·  직접 방문한 마을을 클릭하세요."
-                               : L"빠른 이동 잠김  ·  경비를 정리하고 중계기 하나를 복구하세요.",
-                        14, travel ? Teal : Muted);
-            Map(FullMapX, FullMapY, FullMapWidth, FullMapHeight, true);
-            canvas.Line({220, 707}, {1215, 707}, Muted.Fade(.2f));
-            Marker({227, 744}, Gold, 5);
-            canvas.Text(245, 734, L"미복구 신호", 13, Muted);
-            Marker({401, 744}, Teal, 5);
-            canvas.Text(419, 734, L"연결된 신호", 13, Muted);
-            canvas.Ellipse({585, 744}, 3, 3, White);
-            canvas.Text(601, 734, L"기억의 잔향", 13, Muted);
-            canvas.Text(1093, 734, L"M / ESC  닫기", 12, Gold);
+            MapScreen();
         }
         else if (world.view == View::Journal)
         {
@@ -1432,14 +1202,7 @@ void Game::Render()
         }
         else if (world.view == View::Pause)
         {
-            canvas.Fill(Ink.Fade(.72f));
-            Panel(488, 298, 464, 303, .96f);
-            CenterText(720, 332, L"잠시, 별을 바라보며", 27, White, true);
-            CenterText(720, 398, L"ENTER / ESC    여정 계속", 17, Gold);
-            CenterText(720, 447, L"T    타이틀로 돌아가기", 16, Muted);
-            CenterText(720, 499, L"F11 / Alt+Enter   전체화면 전환", 13, Gold);
-            CenterText(720, 531, L"F7 에셋 다시 읽기  ·  F8 기존 그래픽과 비교", 12, Muted);
-            CenterText(720, 565, L"지도와 일지를 열면 탐험 시간이 멈춥니다.", 12, Muted);
+            PauseMenu();
         }
     }
     canvas.Flush();
