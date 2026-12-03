@@ -259,7 +259,7 @@ void Game::Building(const Prop& o)
         Vec2 sign = P(p, h * .82f);
         canvas.Rect(sign.x - 58 * zoom, sign.y, 116 * zoom, 17 * zoom,
                     Color(0x071e28, .8f * objectAlpha));
-        CenterText(sign.x, sign.y, L"A R C H I V E", (int)(10 * zoom), Teal.Fade(objectAlpha));
+        WorldText(sign.x, sign.y, L"A R C H I V E", (int)(10 * zoom), Teal.Fade(objectAlpha));
     }
 }
 
@@ -410,7 +410,7 @@ void Game::DrawProp(const Prop& o)
         Vec2 hologram = P(o.Position(), 79 + std::sin(world.time * 2) * 3);
         canvas.QueueGlow(hologram, 32 * zoom, 40 * zoom, light.Fade(.25f));
         Marker(hologram, light, 12 * zoom);
-        CenterText(hologram.x, hologram.y - 28 * zoom, L"ORACLE", 11, light);
+        WorldText(hologram.x, hologram.y - 28 * zoom, L"ORACLE", 11, light);
     }
     else if (o.kind == PropKind::Ship)
     {
@@ -464,15 +464,15 @@ void Game::DrawCitizenIndicators(const Prop& prop)
     const Vec2 foot = P(prop.Position());
     if (resident->second.courier)
     {
-        CenterText(foot.x, foot.y - 84 * zoom, L"편지 배달부", 11, Teal);
+        WorldText(foot.x, foot.y - 84 * zoom, L"편지 배달부", 11, Teal);
     }
     if (prop.Id() == world.planet.recovery.engineer)
     {
-        CenterText(foot.x, foot.y - 84 * zoom, L"정비공 테오", 11, Teal);
+        WorldText(foot.x, foot.y - 84 * zoom, L"정비공 테오", 11, Teal);
     }
     if (prop.Id() == world.planet.garden.gardener)
     {
-        CenterText(foot.x, foot.y - 84 * zoom, L"재배 담당 미라", 11, Teal);
+        WorldText(foot.x, foot.y - 84 * zoom, L"재배 담당 미라", 11, Teal);
     }
     auto bubble = world.RecoveryBubble(prop.Id());
     if (prop.Id() == world.planet.garden.gardener &&
@@ -510,9 +510,9 @@ void Game::WorldScene()
         const Vec2 entrance = P(pump->Position() + Vec2{0, PlanetRules::FacilityFrontOffset});
         const Color color = complete ? Teal : Gold;
         canvas.Ellipse(entrance, 28 * zoom, 13 * zoom, color.Fade(.75f), false, 2 * zoom);
-        CenterText(label.x, label.y,
-                   complete ? L"공동 급수·전력소 · 가동 중" : L"공동 급수·전력소 · 수리 필요", 12,
-                   color);
+        WorldText(label.x, label.y,
+                  complete ? L"공동 급수·전력소 · 가동 중" : L"공동 급수·전력소 · 수리 필요", 12,
+                  color);
         if (complete)
         {
             for (int i = 0; i < 7; ++i)
@@ -536,9 +536,9 @@ void Game::WorldScene()
     {
         const bool growing = garden.stage == GardenStage::Complete;
         const Vec2 label = P(bed->Position(), bed->h + 42);
-        CenterText(label.x, label.y,
-                   growing ? L"정원 관개 시설 · 가동 중" : L"정원 관개 시설 · 교체 부품 필요", 12,
-                   growing ? Teal : Gold);
+        WorldText(label.x, label.y,
+                  growing ? L"정원 관개 시설 · 가동 중" : L"정원 관개 시설 · 교체 부품 필요", 12,
+                  growing ? Teal : Gold);
         if (growing)
         {
             const float trays[] = {-1.74f, -.60f, .60f, 1.74f};
@@ -562,17 +562,17 @@ void Game::WorldScene()
     if (terminal && terminal->IsVisible() && InView(*terminal))
     {
         const Vec2 label = P(terminal->Position(), terminal->h + 49);
-        CenterText(label.x, label.y,
-                   harbor.complete ? L"흑항 화물 전송소 · 정비소 운영 중"
-                                   : L"흑항 화물 전송소 · 복구 대기",
-                   12, harbor.complete ? Teal : Gold);
+        WorldText(label.x, label.y,
+                  harbor.complete ? L"흑항 화물 전송소 · 정비소 운영 중"
+                                  : L"흑항 화물 전송소 · 복구 대기",
+                  12, harbor.complete ? Teal : Gold);
     }
     const auto* parts = world.scene.Find(garden.parts);
     if (parts && parts->IsVisible() && InView(*parts))
     {
         Marker(P(parts->Position(), 55), Teal, 5 * zoom);
-        CenterText(P(parts->Position()).x, P(parts->Position(), 81).y, L"정원 교체 부품 · E 회수",
-                   12, Teal);
+        WorldText(P(parts->Position()).x, P(parts->Position(), 81).y, L"정원 교체 부품 · E 회수",
+                  12, Teal);
     }
     DrawAimGuide();
 }

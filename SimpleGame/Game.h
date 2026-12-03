@@ -129,4 +129,7 @@ private:
     void SoftShadow(Vec2 foot, float rx, float ry, float strength = 1);
     void CenterText(float x, float y, const std::wstring& text, int size, Color color,
                     bool bold = false);
+    // Centered text with a dark 1px outline, for labels drawn over the bright world.
+    void WorldText(float x, float y, const std::wstring& text, int size, Color color,
+                   bool bold = false);
 };

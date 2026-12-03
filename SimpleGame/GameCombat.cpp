@@ -137,7 +137,7 @@ void Game::Draw(const Projectile& bullet)
 void Game::Draw(const CombatText& text)
 {
     Vec2 p = P(text.Position(), 65 + (1.5f - text.life) * 24);
-    CenterText(p.x, p.y, text.text, 16, Color(text.color, (std::min)(1.f, text.life * 2)), true);
+    WorldText(p.x, p.y, text.text, 16, Color(text.color, (std::min)(1.f, text.life * 2)), true);
 }
 
 void Game::DrawAimGuide()

@@ -68,6 +68,12 @@ public:
                bool bold = false);
     float Measure(const std::wstring& text, int size, bool bold = false);
 
+    // One screen pixel in canvas units, for pixel-exact offsets such as text outlines.
+    float PixelSize() const
+    {
+        return 1.f / view.pixelScale;
+    }
+
     // True when the bundled game font loaded; otherwise text falls back to Malgun Gothic.
     bool UsingGameFont() const
     {

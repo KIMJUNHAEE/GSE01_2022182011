@@ -148,6 +148,18 @@ void Game::CenterText(float x, float y, const std::wstring& text, int size, Colo
     canvas.Text(x - canvas.Measure(text, size, bold) / 2, y, text, size, c, bold);
 }
 
+void Game::WorldText(float x, float y, const std::wstring& text, int size, Color c, bool bold)
+{
+    const float left = x - canvas.Measure(text, size, bold) / 2, px = canvas.PixelSize();
+    const Color outline(0x05101a, c.a * .85f);
+    const Vec2 offsets[] = {{-px, 0}, {px, 0}, {0, -px}, {0, px}, {px, px}};
+    for (const Vec2 offset : offsets)
+    {
+        canvas.Text(left + offset.x, y + offset.y, text, size, outline, bold);
+    }
+    canvas.Text(left, y, text, size, c, bold);
+}
+
 void Game::Keycap(float x, float y, const std::wstring& key, bool active)
 {
     KeyBadge(canvas, x, y, key, 12, active);
