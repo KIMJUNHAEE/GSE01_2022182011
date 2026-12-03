@@ -19,3 +19,8 @@ inline Vec2 operator*(Vec2 a, float scale)
 {
     return {a.x * scale, a.y * scale};
 }
+
+inline float Clamp(float x, float lo, float hi)
+{
+    return x < lo ? lo : (x > hi ? hi : x);
+}

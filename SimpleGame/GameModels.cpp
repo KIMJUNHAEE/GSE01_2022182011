@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <fstream>
 #include <iostream>
+#include <cmath>
 
 namespace
 {
@@ -401,5 +402,40 @@ void Game::Draw(const ModelActor& actor)
             failed->SetActive(false);
         }
         failedModels.insert(actor.ParentId());
+    }
+}
+
+// Characters in a recovery handover or repair turn to face each other.
+void Game::FaceRecoveryPartners()
+{
+    const auto& recovery = world.planet.recovery;
+    if (recovery.stage == RecoveryStage::HandingOver ||
+        recovery.stage == RecoveryStage::BriefingEngineer ||
+        recovery.stage == RecoveryStage::Repairing)
+    {
+        const ActorId worker =
+            recovery.stage == RecoveryStage::HandingOver ? recovery.courier : recovery.engineer;
+        const ActorId target =
+            recovery.stage == RecoveryStage::Repairing ? recovery.pump : recovery.recipient;
+        const auto* subject = world.scene.Find(worker);
+        const auto* partner = world.scene.Find(target);
+        if (subject && partner)
+        {
+            for (const auto& pair :
+                 {std::make_pair(worker, target), std::make_pair(target, worker)})
+            {
+                const auto attachment = modelAttachments.find(pair.first);
+                if (attachment != modelAttachments.end() && pair.first != recovery.pump)
+                {
+                    auto* model = world.scene.Find<ModelActor>(attachment->second);
+                    const Vec2 delta = world.scene.Find(pair.second)->Position() -
+                                       world.scene.Find(pair.first)->Position();
+                    if (model)
+                    {
+                        model->yaw = std::atan2(delta.x, delta.y);
+                    }
+                }
+            }
+        }
     }
 }

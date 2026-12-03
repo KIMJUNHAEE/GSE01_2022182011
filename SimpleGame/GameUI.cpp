@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Game.h"
 #include "UiKit.h"
+#include "WorldPalette.h"
 #include <algorithm>
 #include <cmath>
 
@@ -97,6 +98,24 @@ namespace
         Center(c, x + S * .5f, y + S + 6, slot.label, 11, ready ? Sub : Dim);
     }
 } // namespace
+
+void Game::Portrait(float x, float y, float w, float h, int kind)
+{
+    if (kind > 2)
+    {
+        canvas.Rect(x, y, w, h, Color(0x152f39));
+        Vec2 p = {x + w / 2, y + h * .46f};
+        canvas.Glow(p, w * .45f, h * .4f, WorldPalette::Teal.Fade(.2f));
+        canvas.Ellipse(p, w * .32f, h * .18f, WorldPalette::Teal.Fade(.55f), false);
+        Marker(p, WorldPalette::Teal, w * .16f);
+        CenterText(p.x, y + h * .78f, L"SIGNAL", 10, WorldPalette::Teal);
+        return;
+    }
+    // Atlas thirds match the female wanderer, captain, and colony resident.
+    float u0 = kind / 3.f + .01f, u1 = (kind + 1) / 3.f - .01f;
+    float bottom = h / w < 1.3f ? .22f : 0;
+    canvas.TextureRegion(portraits, x, y, w, h, u0, bottom, u1, 1);
+}
 
 void Game::Panel(float x, float y, float w, float h, float alpha)
 {

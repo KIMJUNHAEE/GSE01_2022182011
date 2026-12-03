@@ -80,6 +80,7 @@ private:
     void UpdateModelBindings();
     bool HasModel(ActorId parent) const;
     void UpdateCharacterModels(bool resetMotion = false);
+    void FaceRecoveryPartners();
     ModelActor& AttachModel(ActorId parent, const ModelAssembly& assembly, float scale);
     bool InView(const Actor& actor) const override;
     void DrawTile(Vec2 position, int tile);

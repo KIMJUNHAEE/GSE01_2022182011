@@ -133,6 +133,7 @@ set(game_sources
     Combat.cpp
     GameCombat.cpp
     Game.cpp
+    GameWorldDraw.cpp
     PrototypeVerification.cpp
     stb_image_impl.cpp
     stdafx.cpp
