@@ -27,8 +27,7 @@ struct PlayerStats
 enum class EnemyKind
 {
     Drone,
-    Sentry,
-    Boss
+    Sentry
 };
 
 class Enemy : public Actor

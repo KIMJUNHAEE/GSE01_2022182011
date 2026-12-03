@@ -55,18 +55,20 @@ public:
     std::array<bool, 3> found = {false, false, false};
     std::deque<DialogueLine> dialogue;
     std::deque<Vec2> trail;
-    int quest = 0, choice = -1;
+    int quest = 0;
     ActorId nearby = InvalidActor;
-    bool choicePending = false, walking = false, captainWalking = false;
+    bool walking = false, captainWalking = false;
     float time = 0, scanCooldown = 0, scanWave = -1, toastTime = 0;
     std::wstring toast;
     PlayerStats stats;
     std::array<Vec2, 5> rooms;
-    Vec2 bossHome;
     Vec2 aim = {1, 0};
     uint32_t mapSeed = 0;
     int kills = 0, itemsCollected = 0, shotsFired = 0;
-    bool firing = false, bossActive = false, bossDefeated = false;
+    bool firing = false;
+    // Camp reinforcements respawn guards in uncleared villages. Verification turns them off
+    // to isolate other systems from enemy pressure.
+    bool campReinforcements = true;
     float shotCooldown = 0, invulnerability = 0, magnetTime = 0, muzzleFlash = 0;
 
     struct SceneRoots
@@ -132,7 +134,6 @@ public:
     void GainExperience(int amount);
     void AddLoot(LootKind kind, Vec2 position, int amount = 1);
     void DamagePlayer(float amount);
-    void BeginBoss();
     bool ValidateNavigation() const;
     bool ClearPath(Vec2 from, Vec2 to, float radius = .22f) const;
     std::vector<Vec2> FindRoute(Vec2 from, Vec2 to) const;
@@ -178,7 +179,6 @@ public:
     void Start();
     void Interact();
     void Advance();
-    void Choose(int option);
     void Scan();
     void Notify(const std::wstring& text);
     int RestoredCount() const;

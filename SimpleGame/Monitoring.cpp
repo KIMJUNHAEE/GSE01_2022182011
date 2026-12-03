@@ -346,14 +346,12 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
             ++activeMobs;
             ++mobCounts[MonitoringVillageAt(world, enemy.Position())];
         }
-        std::wstring name = enemy.kind == EnemyKind::Boss     ? L"ORACLE"
-                            : enemy.kind == EnemyKind::Sentry ? L"경비 포탑"
-                                                              : L"경비 드론";
+        std::wstring name = enemy.kind == EnemyKind::Sentry ? L"경비 포탑" : L"경비 드론";
         const char* state = enemy.windup > 0 ? "telegraphing"
                             : GameWorld::Distance(enemy.Position(), enemy.home) > .3f ? "moving"
                                                                                       : "idle";
         Object mob =
-            Entity(world, enemy, name, enemy.kind == EnemyKind::Boss ? "boss" : "mob", state);
+            Entity(world, enemy, name, "mob", state);
         mob.Num("health", enemy.health);
         mob.Num("maxHealth", enemy.maxHealth);
         mob.Num("camp", enemy.camp);
@@ -372,12 +370,9 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
         village.Text("alignmentSource", "designer_metadata");
         const int threats = mobCounts[profile.id];
         const bool relay = profile.id >= 1 && profile.id <= 3 && world.restored[profile.id - 1];
-        const char* mood = profile.id == 4 && world.bossActive ? "crisis"
-                           : threats > 0                       ? "threatened"
-                           : relay || world.bossDefeated       ? "recovering"
-                                                               : "quiet";
+        const char* mood = threats > 0 ? "threatened" : relay ? "recovering" : "quiet";
         village.Text("mood", mood);
-        village.Text("moodSource", "derived_from_active_mobs_boss_and_relay");
+        village.Text("moodSource", "derived_from_active_mobs_and_relay");
         village.Num("npcCount", npcCounts[profile.id]);
         village.Num("mobCount", threats);
         int population = 0, homeCount = 0, vacant = 0, reserved = 0;
@@ -504,8 +499,6 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     progress.Num("quest", world.quest);
     progress.Num("restoredRelays", world.RestoredCount());
     progress.Num("memoriesFound", world.MemoryCount());
-    progress.Bool("bossActive", world.bossActive);
-    progress.Bool("bossDefeated", world.bossDefeated);
     progress.Text("objective", world.ObjectiveText());
     progress.Text("region", world.Region());
     progress.Num("recoveryStage", (int)world.planet.recovery.stage);

@@ -5,7 +5,6 @@
 void GameWorld::GenerateLevel()
 {
     GeneratePlanet();
-    bossHome = rooms[4];
     shipId = Spawn(Prop(PropKind::Ship, rooms[0] + Vec2{-7, .5f}, 3, 2.5f, 78)).Id();
     coreId = Spawn(Prop(PropKind::Core, rooms[4] + Vec2{-2, 1.5f}, .8f, .8f, 54)).Id();
     scene.Add(SceneEffect(EffectKind::LandingPad), shipId);

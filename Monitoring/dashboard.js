@@ -184,7 +184,6 @@ function renderProgress(world) {
     const values = [
         ["게임 화면", label(world.view)], ["현재 지역", world.progress.region],
         ["중계기 / 기억", world.progress.restoredRelays + " / 3 · " + world.progress.memoriesFound + " / 3"],
-        ["보스", world.progress.bossDefeated ? "격파" : world.progress.bossActive ? "교전 중" : "대기"],
         ["전체 액터", world.counts.actors], ["탄환 / 전리품", world.counts.projectiles + " / " + world.counts.loot],
         ["구역 밖 NPC / 몹", world.counts.unassignedNpcs + " / " + world.counts.unassignedMobs],
         ["처치 / 습득", world.player.kills + " / " + world.player.itemsCollected],

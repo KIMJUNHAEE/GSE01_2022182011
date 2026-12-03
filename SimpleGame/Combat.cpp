@@ -5,18 +5,10 @@
 
 namespace
 {
-    constexpr float Pi = 3.14159265f;
-
     Vec2 Normalize(Vec2 direction)
     {
         float length = GameWorld::Distance(direction, {});
         return length > .001f ? direction * (1.f / length) : Vec2{1, 0};
-    }
-
-    Vec2 Rotate(Vec2 direction, float angle)
-    {
-        return {direction.x * std::cos(angle) - direction.y * std::sin(angle),
-                direction.x * std::sin(angle) + direction.y * std::cos(angle)};
     }
 } // namespace
 
@@ -163,7 +155,7 @@ void GameWorld::UpdateCombat(float dt)
     }
     for (int camp = 0; camp < 3; ++camp)
     {
-        if (restored[camp] || bossActive || bossDefeated || !CampClear(camp) ||
+        if (restored[camp] || !campReinforcements || !CampClear(camp) ||
             (camp == 0 && planet.recovery.stage != RecoveryStage::WaitingForRoad))
         {
             respawn[camp] = 25;
@@ -196,53 +188,15 @@ void GameWorld::UpdateEnemies(float dt)
         enemy.flash = (std::max)(0.f, enemy.flash - dt);
         enemy.cooldown = (std::max)(0.f, enemy.cooldown - dt);
         float distance = Distance(Project(enemy.Position()), Project(PlayerPosition()));
-        bool boss = enemy.kind == EnemyKind::Boss;
-        bool phaseTwo = boss && enemy.health <= enemy.maxHealth * .5f;
         if (enemy.windup > 0)
         {
             enemy.windup -= dt;
             if (enemy.windup <= 0)
             {
                 Vec2 direction = Normalize(Project(enemy.target) - Project(enemy.Position()));
-                if (boss && enemy.attack % 3 == 2)
-                {
-                    if (Distance(Project(PlayerPosition()), Project(enemy.target)) < 78 &&
-                        ClearPath(enemy.target, PlayerPosition(), .04f))
-                    {
-                        DamagePlayer(phaseTwo ? 24.f : 20.f);
-                    }
-                    Spawn(CombatText{enemy.target, L"IMPACT", 0xff746e, .65f});
-                }
-                else if (boss && enemy.attack % 3 == 1)
-                {
-                    int count = phaseTwo ? 12 : 8;
-                    for (int i = 0; i < count; ++i)
-                    {
-                        Fire(enemy.Position(), Rotate(direction, 2 * Pi * i / count), true, 14, 650,
-                             170);
-                    }
-                }
-                else
-                {
-                    int spread = boss ? (phaseTwo ? 2 : 1) : 0;
-                    for (int i = -spread; i <= spread; ++i)
-                    {
-                        Fire(enemy.Position(), Rotate(direction, i * .22f), true,
-                             boss ? 16.f : 10.f, boss ? 680.f : 400.f, boss ? 220.f : 195.f);
-                    }
-                }
+                Fire(enemy.Position(), direction, true, 10, 400, 195);
                 ++enemy.attack;
-                enemy.cooldown = boss ? (phaseTwo ? .9f : 1.35f) : 1.8f;
-            }
-            continue;
-        }
-        if (boss)
-        {
-            // The arena never seals: withdrawing is a valid way to recover and regroup.
-            if (distance < 560 && enemy.cooldown <= 0)
-            {
-                enemy.target = PlayerPosition();
-                enemy.windup = phaseTwo ? .85f : 1.15f;
+                enemy.cooldown = 1.8f;
             }
             continue;
         }
@@ -312,7 +266,7 @@ void GameWorld::UpdateProjectiles(float dt)
             {
                 for (auto& enemy : targets)
                 {
-                    float radius = enemy.kind == EnemyKind::Boss ? 32.f : 18.f;
+                    const float radius = 18;
                     if (enemy.health > 0 &&
                         std::find(bullet.hitTargets.begin(), bullet.hitTargets.end(), enemy.Id()) ==
                             bullet.hitTargets.end() &&
@@ -361,36 +315,14 @@ void GameWorld::UpdateProjectiles(float dt)
         {
             return enemy.health <= 0;
         });
-    if (bossDefeated)
-    {
-        scene.RemoveIf<Projectile>(
-            [](const Projectile& bullet)
-            {
-                return bullet.hostile;
-            });
-    }
 }
 
 void GameWorld::DefeatEnemy(const Enemy& enemy)
 {
-    monitoring.Record(time, enemy.kind == EnemyKind::Boss ? "boss_defeated" : "enemy_defeated",
-                      enemy.kind == EnemyKind::Boss ? L"ORACLE을 격파했습니다."
-                                                    : L"경비 기계를 처치했습니다.",
+    monitoring.Record(time, "enemy_defeated", L"경비 기계를 처치했습니다.",
                       MonitoringVillageAt(*this, enemy.Position()), enemy.Id());
     ++kills;
     stats.scrap += enemy.pursuit ? 1 : 3;
-    if (enemy.kind == EnemyKind::Boss)
-    {
-        bossActive = false;
-        bossDefeated = true;
-        GainExperience(450);
-        AddLoot(LootKind::Soul, enemy.Position(), 200);
-        AddLoot(LootKind::Weapon, enemy.Position() + Vec2{.5f, 0}, 2);
-        AddLoot(LootKind::Health, enemy.Position() + Vec2{0, .5f}, 2);
-        AddLoot(LootKind::Magnet, enemy.Position() + Vec2{-.5f, 0});
-        Notify(L"ORACLE 격파 · 전리품을 모은 뒤 단말에 접속해 주민의 미래를 선택하세요.");
-        return;
-    }
     GainExperience(8);
     AddLoot(LootKind::Soul, enemy.Position(), enemy.kind == EnemyKind::Sentry ? 30 : 20);
     if (kills <= 3)
@@ -537,30 +469,6 @@ void GameWorld::UpdateLoot(float dt)
         });
 }
 
-void GameWorld::BeginBoss()
-{
-    if (view != View::Explore || RestoredCount() < 3 || bossActive || bossDefeated)
-    {
-        if (bossActive)
-        {
-            Notify(L"ORACLE 교전 중 · 붉은 공격 예고를 피해 이동하며 사격하세요.");
-        }
-        return;
-    }
-    Enemy boss;
-    boss.kind = EnemyKind::Boss;
-    boss.SetPosition(boss.home = bossHome);
-    boss.health = boss.maxHealth = 640;
-    boss.cooldown = 2;
-    boss.camp = -1;
-    Spawn(boss);
-    bossActive = true;
-    monitoring.Record(time, "boss_started", L"ORACLE 교전이 시작되었습니다.", 4, InvalidActor,
-                      "danger");
-    firing = false;
-    Notify(L"ORACLE · 경계 관리자 기동. 붉은 예고 범위를 벗어나세요. 후퇴할 수 있습니다.");
-}
-
 std::wstring GameWorld::TutorialText() const
 {
     return planetIndex != 0 ? L"WASD 이동 · E 유적 조사 · J 일지"
@@ -618,7 +526,7 @@ bool GameWorld::CampClear(int camp) const
 {
     for (const auto& enemy : scene.Actors<Enemy>())
     {
-        if (enemy.kind != EnemyKind::Boss && enemy.camp == camp && enemy.health > 0)
+        if (enemy.camp == camp && enemy.health > 0)
         {
             return false;
         }

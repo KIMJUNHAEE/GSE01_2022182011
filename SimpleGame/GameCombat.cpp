@@ -9,7 +9,6 @@ using namespace WorldPalette;
 
 namespace
 {
-    constexpr float Pi = 3.14159265f;
 
     Color LootColor(LootKind kind)
     {
@@ -51,13 +50,12 @@ void Game::DrawWeapon(const SceneEffect& effect)
 
 void Game::DrawEnemy(const Enemy& enemy)
 {
-    bool boss = enemy.kind == EnemyKind::Boss;
-    float size = boss ? 2.f : 1.f;
+    const float size = 1;
     Vec2 foot = P(enemy.Position());
     float hover = std::sin(world.time * 3 + enemy.home.x) * 3;
-    Vec2 body = P(enemy.Position(), (boss ? 42.f : 27.f) + hover);
-    Color shell = enemy.flash > 0 ? White : Color(boss ? 0x4a3d55 : 0x425362);
-    Color energy = boss && enemy.health < enemy.maxHealth * .5f ? Gold : Red;
+    Vec2 body = P(enemy.Position(), 27.f + hover);
+    Color shell = enemy.flash > 0 ? White : Color(0x425362);
+    const Color energy = Red;
     canvas.Ellipse(foot, 23 * size * zoom, 10 * size * zoom, Ink.Fade(.68f));
     canvas.QueueGlow(body, 27 * size * zoom, 23 * size * zoom, energy.Fade(.16f));
     if (enemy.kind == EnemyKind::Sentry)
@@ -89,23 +87,10 @@ void Game::DrawEnemy(const Enemy& enemy)
                 3 * zoom);
     canvas.Ellipse(body, 5 * size * zoom, 5 * size * zoom, energy);
     canvas.Ellipse(body, 2 * size * zoom, 2 * size * zoom, White);
-    if (boss)
-    {
-        canvas.Ellipse(body, 37 * zoom, 50 * zoom, energy.Fade(.55f), false, 2 * zoom);
-        for (int i = 0; i < 3; ++i)
-        {
-            float angle = world.time * .6f + i * 2 * Pi / 3;
-            Marker(body + Vec2{std::cos(angle) * 39 * zoom, std::sin(angle) * 50 * zoom}, energy,
-                   6 * zoom);
-        }
-    }
-    else
-    {
-        Vec2 hp = P(enemy.Position(), 62);
-        canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom, 4 * zoom, Ink);
-        canvas.Rect(hp.x - 22 * zoom, hp.y,
-                    44 * zoom * (std::max)(0.f, enemy.health / enemy.maxHealth), 4 * zoom, energy);
-    }
+    Vec2 hp = P(enemy.Position(), 62);
+    canvas.Rect(hp.x - 22 * zoom, hp.y, 44 * zoom, 4 * zoom, Ink);
+    canvas.Rect(hp.x - 22 * zoom, hp.y,
+                44 * zoom * (std::max)(0.f, enemy.health / enemy.maxHealth), 4 * zoom, energy);
 }
 
 void Game::DrawEnemyWarning(const Enemy& enemy)
@@ -114,40 +99,12 @@ void Game::DrawEnemyWarning(const Enemy& enemy)
     {
         return;
     }
-    bool boss = enemy.kind == EnemyKind::Boss;
-    Color warning = Red.Fade(.55f + .2f * std::sin(world.time * 17));
-    if (boss && enemy.attack % 3 == 2)
-    {
-        Vec2 target = P(enemy.target);
-        canvas.Ellipse(target, 78 * zoom, 78 * zoom, Red.Fade(.13f));
-        canvas.Ellipse(target, 78 * zoom, 78 * zoom, warning, false, 2 * zoom);
-        float duration = enemy.health <= enemy.maxHealth * .5f ? .85f : 1.15f;
-        float progress = (std::max)(0.f, 1 - enemy.windup / duration);
-        canvas.Ellipse(target, 78 * zoom * progress, 78 * zoom * progress, warning, false);
-        canvas.Line(target + Vec2{-12, 0}, target + Vec2{12, 0}, warning, 2);
-        canvas.Line(target + Vec2{0, -12}, target + Vec2{0, 12}, warning, 2);
-    }
-    else if (boss && enemy.attack % 3 == 1)
-    {
-        canvas.Ellipse(P(enemy.Position()), 92 * zoom, 92 * zoom, Red.Fade(.1f));
-        canvas.Ellipse(P(enemy.Position()), 92 * zoom, 92 * zoom, warning, false, 2 * zoom);
-        CenterText(P(enemy.Position()).x, P(enemy.Position()).y + 45 * zoom, L"방사 탄막", 12, Red);
-    }
-    else
-    {
-        Vec2 source = P(enemy.Position(), 24);
-        Vec2 direction = P(enemy.target, 24) - source;
-        float length = GameWorld::Distance(direction, {});
-        direction = length > 1 ? direction * (1 / length) : Vec2{1, 0};
-        int spread = boss ? (enemy.health <= enemy.maxHealth * .5f ? 2 : 1) : 0;
-        for (int i = -spread; i <= spread; ++i)
-        {
-            float angle = i * .22f;
-            Vec2 ray = {direction.x * std::cos(angle) - direction.y * std::sin(angle),
-                        direction.x * std::sin(angle) + direction.y * std::cos(angle)};
-            canvas.Line(source, source + ray * (boss ? 360.f : 290.f) * zoom, warning, 1.5f);
-        }
-    }
+    const Color warning = Red.Fade(.55f + .2f * std::sin(world.time * 17));
+    Vec2 source = P(enemy.Position(), 24);
+    Vec2 direction = P(enemy.target, 24) - source;
+    float length = GameWorld::Distance(direction, {});
+    direction = length > 1 ? direction * (1 / length) : Vec2{1, 0};
+    canvas.Line(source, source + direction * 290.f * zoom, warning, 1.5f);
 }
 
 void Game::Draw(const Loot& item)

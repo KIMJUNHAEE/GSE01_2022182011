@@ -190,7 +190,7 @@ bool GameWorld::ValidateNavigation() const
             return false;
         }
     }
-    return NearestNode(bossHome) >= 0;
+    return true;
 }
 
 void GameWorld::EnsureNavigation() const

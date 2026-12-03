@@ -281,14 +281,7 @@ void Game::Key(unsigned char key, bool down)
     }
     if (world.view == View::Dialogue)
     {
-        if (world.choicePending && world.dialogue.empty())
-        {
-            if (key == '1' || key == '2')
-            {
-                world.Choose(key - '1');
-            }
-        }
-        else if (key == 'e' || key == ' ' || key == 13)
+        if (key == 'e' || key == ' ' || key == 13)
         {
             if (!world.dialogue.empty() && typing < world.dialogue.front().text.size())
             {
@@ -420,21 +413,7 @@ void Game::Click(float x, float y)
     }
     else if (world.view == View::Dialogue)
     {
-        if (world.choicePending && world.dialogue.empty())
-        {
-            if (x > 120 && x < 1320 && y >= 699 && y < 755)
-            {
-                world.Choose(0);
-            }
-            if (x > 120 && x < 1320 && y >= 765 && y < 821)
-            {
-                world.Choose(1);
-            }
-        }
-        else
-        {
-            Key('e', true);
-        }
+        Key('e', true);
     }
     else if (world.view == View::Map && world.CanFastTravel())
     {
@@ -879,7 +858,7 @@ void Game::DrawProp(const Prop& o)
     }
     else if (o.kind == PropKind::Core)
     {
-        Color light = world.bossDefeated ? Teal : Color(0xf17d7c);
+        const Color light(0xf17d7c);
         Box(o.Position(), o.Width(), o.Depth(), 0, 8, Color(0x58717c), Color(0x324f5b),
             Color(0x203b48));
         Box(o.Position(), .55f, .55f, 8, 38, Color(0x789291), Color(0x324f5b), Color(0x203b48));
@@ -1099,7 +1078,7 @@ void Game::Map(float x, float y, float w, float h, bool full)
             canvas.Ellipse(point(world.MemoryPosition(i)), 3.5f * s, 3.5f * s, Ui::Text.Fade(.8f));
         }
     }
-    diamond(point(world.CorePosition()), 9, world.bossDefeated ? Ui::Health : Ui::Danger);
+    diamond(point(world.CorePosition()), 9, Ui::Danger);
     if (world.planetIndex == 0 && world.planet.recovery.stage != RecoveryStage::Complete)
     {
         diamond(point(world.RecoveryObjective()), 6, Ui::Accent.Fade(.8f));

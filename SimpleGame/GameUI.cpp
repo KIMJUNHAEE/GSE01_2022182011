@@ -345,25 +345,6 @@ void Game::HUD()
 
 void Game::CombatHUD()
 {
-    const bool chapterBanner = world.planetIndex == 0 && world.phase != ChapterPhase::Restoring;
-    for (const auto& enemy : world.scene.Actors<Enemy>())
-    {
-        if (enemy.kind != EnemyKind::Boss)
-        {
-            continue;
-        }
-        const float x = 460, y = chapterBanner ? 104.f : 24.f, w = 520;
-        Card(canvas, x, y, w, 62, .9f);
-        canvas.Text(x + 18, y + 12, L"ORACLE", 15, Text, true);
-        canvas.Text(x + 18 + canvas.Measure(L"ORACLE", 15, true) + 10, y + 14, L"경계 관리자", 12,
-                    Sub);
-        const bool enraged = enemy.health <= enemy.maxHealth * .5f;
-        const std::wstring phase = enraged ? L"2단계 · 격노" : L"1단계";
-        const float tw = canvas.Measure(phase, 11, true) + 16;
-        Tag(canvas, x + w - 18 - tw, y + 11, phase, enraged ? Danger : Sub);
-        Bar(canvas, x + 18, y + 40, w - 36, 10, enemy.health / enemy.maxHealth, Danger,
-            Color(0x3a2230));
-    }
     if (mouseInside && world.view == View::Explore && !UiLayout::OverMinimap(mouse))
     {
         const bool inRange =
@@ -385,29 +366,6 @@ void Game::Dialogue()
     const float x = 80, y = 632, w = 1280, h = 236;
     RoundRect(canvas, x, y + 6, w, h, 18, Color(0x000000, .35f));
     RoundRect(canvas, x, y, w, h, 18, Ink.Fade(.95f));
-    if (world.dialogue.empty() && world.choicePending)
-    {
-        canvas.Text(116, 646, L"이 도시의 내일을 여는 방법", 20, Text, true);
-        canvas.Text(116, 676, L"어떤 선택도 남은 문제를 없애지는 못합니다. 결정권은 주민에게 돌아갑니다.",
-                    12, Sub);
-        // Rows come from UiLayout::Choice, the same areas Game::Click reacts to.
-        const wchar_t* options[] = {L"지금 문을 열고, 주민 의회에 도시의 결정권을 돌려준다.",
-                                    L"생명 유지 장치를 지키며, 주민 투표로 구역을 하나씩 개방한다."};
-        for (int i = 0; i < 2; ++i)
-        {
-            const auto row = UiLayout::Choice(i);
-            const float oy = row.y;
-            const bool hover = row.Contains(mouse);
-            RoundRect(canvas, row.x - 6, oy, row.w + 12, row.h, 12, hover ? Hover : Raised);
-            if (hover)
-            {
-                RoundRect(canvas, 114, oy + 12, 4, 32, 2, Accent);
-            }
-            KeyBadge(canvas, 134, oy + 15, std::to_wstring(i + 1), 13);
-            canvas.Text(178, TextTop(oy + 28, 17), options[i], 17, hover ? Text : Sub);
-        }
-        return;
-    }
     if (world.dialogue.empty())
     {
         return;

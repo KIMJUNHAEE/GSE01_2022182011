@@ -48,7 +48,7 @@ void GameWorld::RefreshVillageNews()
     {
         auto& village = planet.villages[i];
         village.safety =
-            std::clamp(safety[i] - threats[i] * 7.f + (bossDefeated ? 10.f : 0.f), 0.f, 100.f);
+            std::clamp(safety[i] - threats[i] * 7.f, 0.f, 100.f);
         village.prosperity = prosperity[i] + (i >= 1 && i <= 3 && restored[i - 1] ? 5.f : 0.f) +
                              (i == 1 && planet.recovery.stage == RecoveryStage::Complete ? 12.f : 0.f);
         if (i == 2 && planet.garden.stage == GardenStage::Complete)

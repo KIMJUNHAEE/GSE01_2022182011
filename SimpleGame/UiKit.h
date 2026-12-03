@@ -270,16 +270,6 @@ namespace UiLayout
     // Title screen "start" button.
     constexpr Box TitleButton = {100, 581, 345, 67};
 
-    // Dialogue choices (two rows).
-    constexpr float ChoiceLeft = 120, ChoiceRight = 1320, ChoiceTop = 699;
-    constexpr float ChoiceStride = 66, ChoiceHeight = 56;
-
-    inline Box Choice(int index)
-    {
-        return {ChoiceLeft, ChoiceTop + index * ChoiceStride, ChoiceRight - ChoiceLeft,
-                ChoiceHeight};
-    }
-
     // Perk / workshop cards (three rows). The whole stride reacts, not only the drawn card.
     constexpr float CardLeft = 420, CardRight = 1020, CardTop = 280, CardStride = 100;
     constexpr float CardHeight = 86;

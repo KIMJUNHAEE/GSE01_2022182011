@@ -304,7 +304,6 @@ void GameWorld::GenerateRuins()
     }
     SetPlayerPosition({-3, 1});
     SetCaptainPosition({-4, 2});
-    bossHome = {6, -4};
     relays.fill(coreId);
     memories.fill(coreId);
     residentId = coreId;

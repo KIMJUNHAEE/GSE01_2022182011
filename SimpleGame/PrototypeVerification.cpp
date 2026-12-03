@@ -194,7 +194,7 @@ namespace
     {
         GameWorld world(42);
         world.Start();
-        world.bossDefeated = true;
+        world.campReinforcements = false;
         world.scene.Clear<Enemy>();
         Vec2 player = world.PlayerPosition();
         Require(world.Walkable(player), "Actor collision test starts on blocked floor");
@@ -306,7 +306,7 @@ namespace
         }
         world.Start();
         world.scene.Clear<Enemy>();
-        world.bossDefeated = true;
+        world.campReinforcements = false;
         world.Update(.05f);
         for (auto& entry : world.planet.residents)
         {
@@ -991,7 +991,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         GameWorld combat(42);
         combat.Start();
         combat.scene.Clear<Enemy>();
-        combat.bossDefeated = true; // Isolate projectile and pickup checks from reinforcements.
+        combat.campReinforcements = false; // Isolate projectile and pickup checks.
         combat.Spawn(Projectile{combat.PlayerPosition(), {1, 0}, 400, 40, 12, false, false});
         combat.Update(.05f);
         Require(combat.scene.Actors<Projectile>().size() == 1 &&
@@ -1181,7 +1181,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         // Isolate navigation and story progression from enemy damage and perk selection.
         w.scene.Clear<Enemy>();
         w.scene.Clear<Projectile>();
-        w.bossDefeated = true;
+        w.campReinforcements = false;
         w.stats.perks = {true, true, true};
         for (int step = 0;
              step < 2000 && !(w.FacilityReady(0) && w.FacilityReady(1) && w.FacilityReady(2));
@@ -1400,7 +1400,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         uint32_t seed = w.mapSeed;
         game.Key('r', true);
         Require(w.view == View::Explore && w.mapSeed == seed && w.stats.level == 1 &&
-                    w.stats.weaponTier == 0 && w.kills == 0 && !w.bossActive && !w.bossDefeated &&
+                    w.stats.weaponTier == 0 && w.kills == 0 && w.campReinforcements &&
                     w.scene.Actors<Loot>().empty() && w.scene.Actors<Projectile>().empty() &&
                     w.HasVisitedVillage(0) && !w.HasVisitedVillage(1),
                 "Retry leaked state or changed the requested seed");

@@ -607,10 +607,8 @@ void GameWorld::Interact()
         }
         else if (quest >= 3)
         {
-            Say({{L"세라", choice == 0 ? L"처음으로 제 목소리가 도시 전체에 닿았어요. 내일은 "
-                                         L"우리가 함께 정해 볼게요."
-                                       : L"오늘은 한 구역, 내일은 그다음 구역. 기다리는 동안에도 "
-                                         L"서로의 목소리를 들을 수 있어요."},
+            Say({{L"세라", L"오늘은 한 구역, 내일은 그다음 구역. 기다리는 동안에도 "
+                           L"서로의 목소리를 들을 수 있어요."},
                  {L"세라", L"떠나도 괜찮아요. 이곳에 남은 일은, 이제 우리 몫이니까."}});
         }
         else
@@ -698,33 +696,10 @@ void GameWorld::Advance()
     {
         dialogue.pop_front();
     }
-    if (dialogue.empty() && !choicePending)
+    if (dialogue.empty())
     {
         view = View::Explore;
     }
-}
-
-void GameWorld::Choose(int option)
-{
-    if (!choicePending || !dialogue.empty() || (option != 0 && option != 1))
-    {
-        return;
-    }
-    choicePending = false;
-    choice = option;
-    monitoring.Record(time, "story_choice",
-                      option == 0 ? L"주민 자치 개방을 선택했습니다."
-                                  : L"주민 주도의 단계적 개방을 선택했습니다.",
-                      4);
-    quest = 3;
-    Say({{L"리브",
-          option == 0
-              ? L"문을 열어 주세요. 위험을 함께 논의할 의회도, 주민들 스스로 만들 수 있도록."
-              : L"생명 유지 장치는 지켜 주세요. 문을 여는 순서와 속도는 각 구역의 주민이 "
-                L"정하도록."},
-         {L"카엘", L"모든 문제가 오늘 끝나지는 않겠지. 그래도 이제, 이 사람들의 내일이야."},
-         {L"세라 · 통신", L"우리 집 창문을 열었어요. 별이… 이렇게 많았네요."}});
-    Notify(L"챕터 목표 완료 · 노마드로 돌아가 다음 여정을 준비하세요.");
 }
 
 void GameWorld::Scan()

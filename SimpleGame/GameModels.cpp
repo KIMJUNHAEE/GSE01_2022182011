@@ -328,10 +328,8 @@ void Game::UpdateModelBindings()
     std::map<EnemyKind, size_t> enemyVariants;
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
-        const char* kind = enemy.kind == EnemyKind::Boss     ? "Boss"
-                           : enemy.kind == EnemyKind::Sentry ? "Sentry"
-                                                             : "Drone";
-        float size = enemy.kind == EnemyKind::Boss ? 2.6f : 1.1f;
+        const char* kind = enemy.kind == EnemyKind::Sentry ? "Sentry" : "Drone";
+        const float size = 1.1f;
         // Do not use ActorId modulo: enemy IDs advance by two because each owns a warning actor.
         bind(enemy, "Enemy." + std::string(kind), enemyVariants[enemy.kind]++, size, size);
     }
@@ -383,7 +381,7 @@ void Game::Draw(const ModelActor& actor)
         {
             DrawCitizenIndicators(*prop);
         }
-        if (enemy && enemy->kind != EnemyKind::Boss)
+        if (enemy)
         {
             const auto& asset = *actor.parts.front().asset;
             const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;

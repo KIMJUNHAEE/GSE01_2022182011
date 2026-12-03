@@ -95,8 +95,6 @@ def validate_snapshot(data):
     progress = obj(data.get("progress"), "progress")
     for key in ("quest", "restoredRelays", "memoriesFound"):
         integer(progress.get(key), f"progress.{key}", 0)
-    for key in ("bossActive", "bossDefeated"):
-        flag(progress.get(key), f"progress.{key}")
     for key in ("objective", "region"):
         text(progress.get(key), f"progress.{key}", 1000)
     perf = obj(data.get("performance"), "performance")
