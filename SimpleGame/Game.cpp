@@ -617,7 +617,7 @@ void Game::DrawTile(Vec2 p, int tile)
             canvas.Ellipse(s + Vec2{12, -7}, 1.5f * zoom, 1.5f * zoom, Gold.Fade(.7f));
         }
     }
-    Color edge = world.quest >= 3 ? Gold.Fade(.65f) : Teal.Fade(.40f);
+    Color edge = world.ChapterCleared() ? Gold.Fade(.65f) : Teal.Fade(.40f);
     if (world.Tile(x + 1, y) < 0)
     {
         canvas.Line(b, c, edge, 1.7f * zoom);
@@ -668,7 +668,7 @@ void Game::Building(const Prop& o)
              b = P({x + w * .14f, p.y + d * .5f + .01f}, h * .66f);
         Vec2 down = {0, h * .27f * zoom};
         Poly(a, b, b + down, a + down,
-             world.quest >= 3 ? Color(0xe3b373, .9f) : Color(0x7aafa8, .65f));
+             world.ChapterCleared() ? Color(0xe3b373, .9f) : Color(0x7aafa8, .65f));
         canvas.Line(a + down * .5f, b + down * .5f, Color(0x22363d), 2 * zoom);
         Vec2 a2 = P({p.x + w * .5f + .01f, p.y - d * .4f + i * d * .22f}, h * .67f),
              b2 = P({p.x + w * .5f + .01f, p.y - d * .4f + i * d * .22f + d * .13f}, h * .67f);
@@ -949,7 +949,7 @@ void Game::DrawCitizenIndicators(const Prop& prop)
         canvas.Rect(anchor.x - width / 2, anchor.y - 5, width, 27, Ink.Fade(.93f));
         CenterText(anchor.x, anchor.y, bubble, 12, White);
     }
-    if (resident->second.storyResident && world.quest < 3)
+    if (resident->second.storyResident && !world.ChapterCleared())
     {
         Marker(P(prop.Position(), 88 + std::sin(world.time * 2) * 4), Gold, 6 * zoom);
     }

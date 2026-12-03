@@ -496,7 +496,6 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     position.Num("x", world.PlayerPosition().x);
     position.Num("y", world.PlayerPosition().y);
     player.Raw("position", position.Json());
-    progress.Num("quest", world.quest);
     progress.Num("restoredRelays", world.RestoredCount());
     progress.Num("memoriesFound", world.MemoryCount());
     progress.Text("objective", world.ObjectiveText());

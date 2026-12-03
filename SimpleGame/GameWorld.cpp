@@ -106,7 +106,6 @@ void GameWorld::Start()
         runStarted = true;
         TrackVillageVisit();
         monitoring.Record(time, "exploration_started", L"리브가 탐사를 시작했습니다.", 0);
-        quest = planetIndex == 0 ? 1 : 5;
         Notify(planetIndex == 0
                    ? L"세 마을을 복구하자. TAB 의뢰 전환 · Space 회피 · H 비상 보급"
                    : L"유적 행성 도착 · 문양에 반응하는 유적 신호를 찾아 E로 조사하세요.");
@@ -320,7 +319,7 @@ void GameWorld::UpdateNearby()
             nearby = p.Id();
         }
     }
-    if (nearby == InvalidActor || (quest == 3 && ship != InvalidActor))
+    if (nearby == InvalidActor || (phase == ChapterPhase::DepartureReady && ship != InvalidActor))
     {
         nearby = ship;
     }
@@ -569,7 +568,7 @@ void GameWorld::Interact()
         }
         if (p.variant != 0)
         {
-            if (quest >= 3)
+            if (ChapterCleared())
             {
                 Say({{L"주민 · 기록관리인", L"검열된 기록들을 복원하고 있어요. 누군가의 삶이 더는 "
                                             L"빈 페이지로 남지 않게요."}});
@@ -583,19 +582,17 @@ void GameWorld::Interact()
             }
             return;
         }
-        if (recovery.stage == RecoveryStage::Complete && quest < 3)
+        if (recovery.stage == RecoveryStage::Complete && !ChapterCleared())
         {
             metResident = true;
-            quest = (std::max)(quest, 1);
             Say({{L"세라", L"루나가 가져온 부품으로 테오가 급수 장치를 고쳤어요. 주민들이 다시 "
                               L"광장에 모이기 시작했어요."},
                  {L"카엘", L"우리가 길을 열자 사람들이 다음 일을 이어 갔군. 다른 마을의 중계기도 "
                               L"연결해 보자."}});
         }
-        else if (!metResident && quest < 3)
+        else if (!metResident && !ChapterCleared())
         {
             metResident = true;
-            quest = (std::max)(quest, 1);
             Say({{L"세라 · 엘리시움 주민",
                   L"밖에서 온 사람이군요. 몬스터가 길을 점거하고 세 마을의 시설이 멈췄어요."},
                  {L"세라", L"관리자는 안전을 위해서래요. 하지만 돌아오지 않는 가족에게 안부조차 "
@@ -605,7 +602,7 @@ void GameWorld::Interact()
                  {L"리브",
                   L"제 과거는 기억나지 않아요. 그래도… 지금 누구를 돕고 싶은지는 알겠어요."}});
         }
-        else if (quest >= 3)
+        else if (ChapterCleared())
         {
             Say({{L"세라", L"오늘은 한 구역, 내일은 그다음 구역. 기다리는 동안에도 "
                            L"서로의 목소리를 들을 수 있어요."},
@@ -620,11 +617,6 @@ void GameWorld::Interact()
     }
     else if (p.kind == PropKind::Relay)
     {
-        if (quest == 0)
-        {
-            Notify(L"먼저 광장의 주민에게 이 행성의 사정을 물어보세요.");
-            return;
-        }
         if (restored[p.variant])
         {
             Notify(L"이 중계기는 이미 연결되어 있습니다.");
@@ -674,7 +666,6 @@ void GameWorld::Interact()
     {
         if (phase == ChapterPhase::DepartureReady)
         {
-            quest = 4;
             phase = ChapterPhase::Departing;
             view = View::Ending;
         }
@@ -825,7 +816,7 @@ std::wstring GameWorld::NearbyText() const
         case PropKind::Core:
             return L"행성 동력망 조사";
         case PropKind::Ship:
-            return quest >= 3 ? L"다음 여정으로" : L"노마드 살펴보기";
+            return ChapterCleared() ? L"다음 여정으로" : L"노마드 살펴보기";
         default:
             return restored[p.variant]        ? L"가동 중인 마을"
                    : FacilityReady(p.variant) ? L"마을 최종 가동 · 마지막 가동 후 생존전"

@@ -101,6 +101,12 @@ bool GameWorld::FacilityReady(int index) const
                         : planet.harbor.complete;
 }
 
+bool GameWorld::ChapterCleared() const
+{
+    return phase == ChapterPhase::DepartureReady || phase == ChapterPhase::Departing ||
+           phase == ChapterPhase::Ruins;
+}
+
 int GameWorld::PendingPerks() const
 {
     const int unlocked = (stats.level >= 2) + (stats.level >= 4) + (stats.level >= 6);
@@ -191,7 +197,6 @@ void GameWorld::BeginSurvival()
     warningRemaining = 3;
     survivalRemaining = 180;
     waveTimer = 0;
-    quest = 2;
     firing = false;
     scene.Clear<Enemy>();
     scene.Clear<Projectile>();
@@ -267,7 +272,6 @@ void GameWorld::UpdateChapter(float dt)
     if (survivalRemaining == 0)
     {
         phase = ChapterPhase::DepartureReady;
-        quest = 3;
         scene.Clear<Enemy>();
         scene.Clear<Projectile>();
         Notify(L"카엘 · 충전 완료! 추적 신호가 끊겼어. 노마드로 돌아와 E로 탑승해.");

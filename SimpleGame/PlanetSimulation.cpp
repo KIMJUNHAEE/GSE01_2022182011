@@ -59,7 +59,7 @@ void GameWorld::RefreshVillageNews()
         {
             village.prosperity = (std::min)(100.f, village.prosperity + 8);
         }
-        village.freedom = std::clamp(freedom[i] + (quest >= 3 ? 20.f : 0.f), 0.f, 100.f);
+        village.freedom = std::clamp(freedom[i] + (ChapterCleared() ? 20.f : 0.f), 0.f, 100.f);
         VillageNews report;
         report.revision = ++planet.newsRevision;
         report.village = i;

@@ -55,7 +55,6 @@ public:
     std::array<bool, 3> found = {false, false, false};
     std::deque<DialogueLine> dialogue;
     std::deque<Vec2> trail;
-    int quest = 0;
     ActorId nearby = InvalidActor;
     bool walking = false, captainWalking = false;
     float time = 0, scanCooldown = 0, scanWave = -1, toastTime = 0;
@@ -160,6 +159,14 @@ public:
     bool IsHarborParticipant(ActorId actor) const;
     bool FacilityReady(int index) const;
     int PendingPerks() const;
+    // True once the jump charge has survived: departure and the next planet follow.
+    bool ChapterCleared() const;
+
+    bool Started() const
+    {
+        return runStarted;
+    }
+
     void ChoosePerk(int index);
     bool Dash(Vec2 direction);
     bool BuyUpgrade(int index);

@@ -93,7 +93,7 @@ def validate_snapshot(data):
     flag(player.get("active"), "player.active")
     position(player.get("position"))
     progress = obj(data.get("progress"), "progress")
-    for key in ("quest", "restoredRelays", "memoriesFound"):
+    for key in ("restoredRelays", "memoriesFound"):
         integer(progress.get(key), f"progress.{key}", 0)
     for key in ("objective", "region"):
         text(progress.get(key), f"progress.{key}", 1000)

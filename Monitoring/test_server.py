@@ -17,7 +17,7 @@ def snapshot(session="test-session", sequence="1"):
         "player": {"level": 1, "health": 100, "maxHealth": 100, "experience": 0, "weaponTier": 0,
                    "kills": 0, "itemsCollected": 0, "shotsFired": 0, "active": True,
                    "position": {"x": 0, "y": 0}},
-        "progress": {"quest": 1, "restoredRelays": 0, "memoriesFound": 0,
+        "progress": {"restoredRelays": 0, "memoriesFound": 0,
                      "objective": "주민을 도우세요", "region": "테스트 구역"},
         "performance": {"ready": True, "fps": 60.5, "averageDrawCalls": 33.5,
                         "lastDrawCalls": 34, "averageInstancesPerDraw": 2.3},

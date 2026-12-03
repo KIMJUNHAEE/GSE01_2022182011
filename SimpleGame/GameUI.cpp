@@ -616,7 +616,7 @@ void Game::Title()
     const bool hover = button.Contains(mouse);
     RoundRect(canvas, button.x, button.y + 6, button.w, button.h, 14, Color(0x000000, .3f));
     RoundRect(canvas, button.x, button.y, button.w, button.h, 14, hover ? Color(0xffd77f) : Accent);
-    canvas.Text(button.x + 26, TextTop(mid, 22), world.quest > 0 ? L"여정 계속" : L"여정 시작", 22,
+    canvas.Text(button.x + 26, TextTop(mid, 22), world.Started() ? L"여정 계속" : L"여정 시작", 22,
                 Ink, true);
     const float ew = canvas.Measure(L"ENTER", 12, true) + 16;
     const float ex = button.x + button.w - 24 - ew;
