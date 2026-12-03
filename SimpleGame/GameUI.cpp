@@ -112,10 +112,23 @@ void Game::Portrait(float x, float y, float w, float h, int kind)
         CenterText(p.x, y + h * .78f, L"SIGNAL", 10, WorldPalette::Teal);
         return;
     }
-    // Atlas thirds match the female wanderer, captain, and colony resident.
+    // Atlas thirds: 리브, 카엘, 주민. Keep the source proportions: crop from the bottom when the
+    // frame is wider than the panel (faces stay in view), or trim the sides when it is taller.
     float u0 = kind / 3.f + .01f, u1 = (kind + 1) / 3.f - .01f;
-    float bottom = h / w < 1.3f ? .22f : 0;
-    canvas.TextureRegion(portraits, x, y, w, h, u0, bottom, u1, 1);
+    const float panelAspect = portraitAspect * (u1 - u0) * 3;
+    const float visibleHeight = panelAspect / (w / h);
+    float v0 = 0;
+    if (visibleHeight < 1)
+    {
+        v0 = 1 - visibleHeight;
+    }
+    else
+    {
+        const float trim = (u1 - u0) * (1 - 1 / visibleHeight) * .5f;
+        u0 += trim;
+        u1 -= trim;
+    }
+    canvas.TextureRegion(portraits, x, y, w, h, u0, v0, u1, 1);
 }
 
 void Game::Panel(float x, float y, float w, float h, float alpha)

@@ -54,6 +54,7 @@ private:
     uint64_t modelBindingRevision = uint64_t(-1);
     bool modelsEnabled = false, modelsFailed = false;
     GLuint sky = 0, portraits = 0;
+    float portraitAspect = .6f; // width / height of one atlas third
     Vec2 camera;
     float zoom = 1.08f, desiredZoom = 1.08f, typing = 0, arrival = 0;
     bool keys[256] = {}, arrows[4] = {}, running = false, exitRequested = false;

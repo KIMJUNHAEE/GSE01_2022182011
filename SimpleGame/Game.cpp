@@ -71,6 +71,15 @@ Game::Game(Renderer& r) : renderer(r)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
+    // Portrait panels are cropped, never stretched, so the atlas may be replaced at any size.
+    GLint atlasWidth = 0, atlasHeight = 0;
+    glBindTexture(GL_TEXTURE_2D, portraits);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &atlasWidth);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &atlasHeight);
+    if (atlasWidth > 0 && atlasHeight > 0)
+    {
+        portraitAspect = atlasWidth / 3.f / atlasHeight;
+    }
     SnapCamera();
     // Completed LowPoly art is the default presentation; F8 keeps the legacy fallback available.
     ToggleModels();
