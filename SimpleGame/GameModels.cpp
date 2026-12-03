@@ -238,6 +238,35 @@ void Game::UpdateModelBindings()
     {
         return;
     }
+    // Every bullet, damage number and pickup changes the scene structure, but none of them has a
+    // model. Only walk the whole map (thousands of props, string keys, map lookups) when the set
+    // of actors that can carry a model actually changed. A forced rebind (revision -1) or a new
+    // session always does the full pass.
+    static uint64_t lastSignature = 0;
+    uint64_t signature = 1469598103934665603ull;
+    const auto mix = [&](ActorId id)
+    {
+        signature = (signature ^ id) * 1099511628211ull;
+    };
+    for (const auto& prop : world.scene.Actors<Prop>())
+    {
+        mix(prop.Id());
+    }
+    for (const auto& character : world.scene.Actors<Character>())
+    {
+        mix(character.Id());
+    }
+    for (const auto& enemy : world.scene.Actors<Enemy>())
+    {
+        mix(enemy.Id());
+    }
+    if (modelSession == world.monitoring.sessionId && modelBindingRevision != uint64_t(-1) &&
+        signature == lastSignature)
+    {
+        modelBindingRevision = world.scene.StructureRevision();
+        return;
+    }
+    lastSignature = signature;
     if (modelSession != world.monitoring.sessionId)
     {
         modelAttachments.clear();

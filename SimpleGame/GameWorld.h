@@ -317,6 +317,7 @@ private:
     bool captainFollowing = false;
     bool runStarted = false, metResident = false;
     int survivalCallout = 0, kaelTalk = 0;
+    int routeBudget = 0; // resident path searches allowed this frame (UpdatePlanet)
     void TalkToKael();
     void TalkToResident(const Prop& prop);
     float waveTimer = 0;

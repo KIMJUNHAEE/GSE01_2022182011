@@ -18,7 +18,9 @@ void GameWorld::GenerateHarbor()
         }
     }
     harbor.cargo =
-        Spawn(Prop(PropKind::Crate, rooms[Projects::HarborVillage] + Vec2{0, -6}, .8f, .8f, 35))
+        // Not solid: when 레온 collects it, the navigation grid must not be rebuilt mid-game.
+        Spawn(Prop(PropKind::Crate, rooms[Projects::HarborVillage] + Vec2{0, -6}, .8f, .8f, 35, 0,
+                   false))
             .Id();
     Prop terminal(PropKind::Habitat,
                   rooms[Projects::HarborVillage] + Vec2{0, PlanetRules::FacilityCenterY},

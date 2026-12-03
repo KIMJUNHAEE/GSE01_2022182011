@@ -30,7 +30,8 @@ void GameWorld::GenerateGarden()
     Prop parts(PropKind::Crate,
                {rooms[Projects::GardenVillage].x + 6,
                 (rooms[Projects::WaterVillage].y + rooms[Projects::GardenVillage].y) * .5f},
-               .7f, .7f, 30);
+               .7f, .7f, 30, 0, false);
+    // Not solid: picking it up must not rebuild the whole navigation grid mid-game.
     parts.modelBinding = "Prop.Crate";
     garden.parts = Spawn(parts).Id();
     Prop bed(PropKind::Habitat,

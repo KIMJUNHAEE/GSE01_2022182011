@@ -378,6 +378,9 @@ const std::vector<std::wstring>& GameWorld::ProjectHistory() const
 
 void GameWorld::UpdatePlanet(float dt)
 {
+    // Whole-map path searches are the costliest NPC work. Spread them out: at most two per frame,
+    // the rest retry a moment later instead of piling into one slow frame.
+    routeBudget = 2;
     planet.reportTimer -= dt;
     planet.gossipTimer -= dt;
     if (planet.reportTimer <= 0)
@@ -445,8 +448,9 @@ void GameWorld::UpdatePlanet(float dt)
             }
             resident.moving = Distance(previous, actor->Position()) > .0001f;
             resident.stalledTime = resident.moving ? 0.f : resident.stalledTime + dt;
-            if (resident.stalledTime > 3)
+            if (resident.stalledTime > 3 && routeBudget > 0)
             {
+                --routeBudget;
                 Vec2 goal = resident.route.back();
                 auto route = FindRoute(actor->Position(), goal);
                 if (route.empty())
@@ -469,8 +473,9 @@ void GameWorld::UpdatePlanet(float dt)
             }
             continue;
         }
-        if (resident.decisionTimer <= 0)
+        if (resident.decisionTimer <= 0 && routeBudget > 0)
         {
+            --routeBudget;
             resident.decisionTimer = 15.f + resident.actor % 12;
             if (ConsiderMigration(resident.actor))
             {
@@ -487,6 +492,12 @@ void GameWorld::UpdatePlanet(float dt)
         {
             continue;
         }
+        if (routeBudget <= 0)
+        {
+            resident.actionTimer = .1f + (resident.actor % 7) * .05f;
+            continue;
+        }
+        --routeBudget;
         resident.actionTimer = 15;
         if (resident.courier)
         {
