@@ -40,6 +40,12 @@ public:
     int SceneWidth() const;
     int SceneHeight() const;
 
+    // Multisample anti-aliasing for the world scene (0 or 1 = off). Clamped to what the GPU
+    // supports and applied at the next BeginSceneCapture(). Pixel-exact verification keeps it off,
+    // because a multisampled scene cannot be read back directly.
+    void SetSceneSamples(int samples);
+    int SceneSamples() const;
+
     // Post-processing: redirects DrawSolidRect/DrawSprite calls into an offscreen
     // scene texture instead of the screen. Call this, do the frame's normal world
     // drawing, then call EndSceneCaptureAndComposite() to blur+composite that
@@ -61,6 +67,9 @@ private:
     void CreateFullscreenQuad();
     void CreateFramebuffers();
     void ResizeSceneTarget();
+    void ResizeMultisampleTarget(int width, int height);
+    void ReleaseMultisampleTarget();
+    void ResolveScene();
     GLuint CreateRenderTexture(int width, int height);
     void DrawFullscreenQuad(GLuint shader);
 
@@ -87,6 +96,8 @@ private:
     GLuint m_SceneColorTex = 0;
     GLuint m_SceneDepth = 0;
     int m_SceneWidth = 0, m_SceneHeight = 0;
+    GLuint m_MsaaFBO = 0, m_MsaaColor = 0, m_MsaaDepth = 0;
+    int m_RequestedSamples = 0, m_SceneSamples = 0;
     GLint m_MaxTextureSize = 0;
 
     static const int BLUR_TEX_SIZE = 128;

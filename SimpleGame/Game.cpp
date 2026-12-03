@@ -67,8 +67,10 @@ Game::Game(Renderer& r) : renderer(r)
     }
     for (GLuint texture : {sky, portraits})
     {
+        // Mipmaps keep large illustrations clean when drawn small (HUD portraits, low resolutions).
         glBindTexture(GL_TEXTURE_2D, texture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
     // Portrait panels are cropped, never stretched, so the atlas may be replaced at any size.

@@ -26,6 +26,7 @@ Renderer::~Renderer()
     glDeleteFramebuffers(2, m_BlurFBO);
     glDeleteTextures(1, &m_SceneColorTex);
     glDeleteRenderbuffers(1, &m_SceneDepth);
+    ReleaseMultisampleTarget();
     glDeleteTextures(2, m_BlurTex);
     if (!m_LoadedTextures.empty())
     {
@@ -122,7 +123,8 @@ GLuint Renderer::CreateRenderTexture(int width, int height)
     GLuint tex;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    // Sized format: the MSAA resolve blit requires the same format on both ends.
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -198,8 +200,78 @@ void Renderer::DrawFullscreenQuad(GLuint shader)
 void Renderer::BeginSceneCapture()
 {
     ResizeSceneTarget();
-    glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_SceneSamples > 1 ? m_MsaaFBO : m_SceneFBO);
     glViewport(0, 0, m_SceneWidth, m_SceneHeight);
+}
+
+void Renderer::SetSceneSamples(int samples)
+{
+    GLint maximum = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &maximum);
+    m_RequestedSamples = samples > 1 ? (std::min)(samples, (int)maximum) : 0;
+}
+
+int Renderer::SceneSamples() const
+{
+    return m_SceneSamples;
+}
+
+void Renderer::ReleaseMultisampleTarget()
+{
+    glDeleteFramebuffers(1, &m_MsaaFBO);
+    glDeleteRenderbuffers(1, &m_MsaaColor);
+    glDeleteRenderbuffers(1, &m_MsaaDepth);
+    m_MsaaFBO = m_MsaaColor = m_MsaaDepth = 0;
+    m_SceneSamples = 0;
+}
+
+void Renderer::ResizeMultisampleTarget(int width, int height)
+{
+    if (m_RequestedSamples <= 1)
+    {
+        ReleaseMultisampleTarget();
+        return;
+    }
+    if (!m_MsaaFBO)
+    {
+        glGenFramebuffers(1, &m_MsaaFBO);
+        glGenRenderbuffers(1, &m_MsaaColor);
+        glGenRenderbuffers(1, &m_MsaaDepth);
+    }
+    glBindRenderbuffer(GL_RENDERBUFFER, m_MsaaColor);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_RequestedSamples, GL_RGBA8, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_MsaaDepth);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_RequestedSamples, GL_DEPTH_COMPONENT24,
+                                     width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_MsaaFBO);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_MsaaColor);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_MsaaDepth);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    {
+        // Anti-aliasing is optional: fall back to the single-sample scene instead of failing.
+        std::cout << "[Display] multisample scene unavailable, anti-aliasing off\n";
+        ReleaseMultisampleTarget();
+        m_RequestedSamples = 0;
+    }
+    else
+    {
+        m_SceneSamples = m_RequestedSamples;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Renderer::ResolveScene()
+{
+    if (m_SceneSamples <= 1)
+    {
+        return;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_MsaaFBO);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_SceneFBO);
+    glBlitFramebuffer(0, 0, m_SceneWidth, m_SceneHeight, 0, 0, m_SceneWidth, m_SceneHeight,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 CanvasView Renderer::View() const
@@ -219,20 +291,25 @@ int Renderer::SceneHeight() const
 
 void Renderer::ResizeSceneTarget()
 {
-    // Keep the monitor's aspect ratio, with a bounded 1440p scene budget on 4K/ultrawide.
-    // HUD rendering still uses the native framebuffer. Resize only at a frame boundary.
-    const double scale =
-        (std::min)({1.0, 2560.0 / m_OutputX, 1440.0 / m_OutputY,
-                    double(m_MaxTextureSize) / m_OutputX, double(m_MaxTextureSize) / m_OutputY});
+    // Render the world at the monitor's native resolution, so 1440p and 4K stay sharp. Only the
+    // GPU's texture size limit can shrink it. Resize only at a frame boundary.
+    const double scale = (std::min)({1.0, double(m_MaxTextureSize) / m_OutputX,
+                                     double(m_MaxTextureSize) / m_OutputY});
     const int width = (std::max)(1, int(std::round(m_OutputX * scale)));
     const int height = (std::max)(1, int(std::round(m_OutputY * scale)));
-    if (width == m_SceneWidth && height == m_SceneHeight)
+    const bool sameSize = width == m_SceneWidth && height == m_SceneHeight;
+    if (sameSize && m_RequestedSamples == m_SceneSamples)
     {
+        return;
+    }
+    if (sameSize)
+    {
+        ResizeMultisampleTarget(width, height);
         return;
     }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_SceneColorTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glBindRenderbuffer(GL_RENDERBUFFER, m_SceneDepth);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
@@ -243,13 +320,15 @@ void Renderer::ResizeSceneTarget()
     }
     m_SceneWidth = width;
     m_SceneHeight = height;
+    ResizeMultisampleTarget(width, height);
     std::cout << "[Display] output " << m_OutputX << 'x' << m_OutputY << " / scene " << width << 'x'
-              << height << " / HUD native / adaptive aspect\n";
+              << height << " / MSAA " << m_SceneSamples << "x / HUD native / adaptive aspect\n";
 }
 
 void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteStrength,
                                            float vignetteBlur)
 {
+    ResolveScene();
     glDisable(GL_BLEND);
     // Separable Gaussian blur of the captured scene, ping-ponged a few times
     // between two small offscreen targets for a soft, wide result. The final

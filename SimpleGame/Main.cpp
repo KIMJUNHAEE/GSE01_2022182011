@@ -542,7 +542,9 @@ int main(int argc, char** argv)
         // Depth belongs to the existing scene FBO, not the final 2D output framebuffer.
         glfwWindowHint(GLFW_DEPTH_BITS, 0);
         glfwWindowHint(GLFW_STENCIL_BITS, 0);
-        glfwWindowHint(GLFW_SAMPLES, 0);
+        // 4x MSAA smooths HUD edges at any resolution. Verification reads pixels back, so it
+        // keeps a plain single-sample framebuffer.
+        glfwWindowHint(GLFW_SAMPLES, verify ? 0 : 4);
         glfwWindowHint(GLFW_VISIBLE, verify ? GLFW_FALSE : GLFW_TRUE);
         glfwWindowHint(GLFW_SCALE_TO_MONITOR, verify ? GLFW_FALSE : GLFW_TRUE);
         GLFWmonitor* primary = glfwGetPrimaryMonitor();
@@ -586,6 +588,7 @@ int main(int argc, char** argv)
         UpdateMetrics();
         renderer = std::make_unique<Renderer>(1440, 900);
         renderer->SetOutputSize(metrics.framebufferWidth, metrics.framebufferHeight);
+        renderer->SetSceneSamples(verify ? 0 : 4);
         if (!renderer->IsInitialized())
         {
             throw std::runtime_error("Renderer initialization failed");

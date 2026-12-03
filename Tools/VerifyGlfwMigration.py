@@ -195,10 +195,11 @@ class MigrationChecks(unittest.TestCase):
                     self.assertTrue(math.isclose(actual[0], x, abs_tol=1e-8))
                     self.assertTrue(math.isclose(actual[1], y, abs_tol=1e-8))
                 self.assertEqual(to_canvas(0, 0, width, height, fw, fh), (vx, vy))
-                scale = min(1, 2560/fw, 1440/fh)
+                # The world renders at native resolution; only the GPU texture limit shrinks it.
+                max_texture = 16384
+                scale = min(1, max_texture/fw, max_texture/fh)
                 sw, sh = max(1, round(fw*scale)), max(1, round(fh*scale))
-                self.assertLessEqual(sw, min(fw, 2560))
-                self.assertLessEqual(sh, min(fh, 1440))
+                self.assertEqual((sw, sh), (fw, fh))
                 self.assertLessEqual(abs(sw-sh*fw/fh), .5+fw/fh*.5+1e-8)
         self.assertEqual(to_canvas(1, 1, 0, 0, 0, 0), (-1, -1))
         self.assertAlmostEqual(to_canvas(0, 540, 1920, 1080, 3840, 2160)[0], -80)

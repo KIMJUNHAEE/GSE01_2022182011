@@ -140,7 +140,8 @@ void Canvas::SetView(const CanvasView& value)
 {
     Flush();
     view = value;
-    fontScale = std::clamp(std::round(view.pixelScale * 4) / 4, .5f, 4.f);
+    // Glyphs are rasterized at the exact screen scale, so one texel lands on one pixel.
+    fontScale = std::clamp(view.pixelScale, .5f, 4.f);
 }
 
 void Canvas::Fill(Color color)
@@ -384,8 +385,13 @@ float Canvas::Text(float x, float y, const std::wstring& text, int size, Color c
         return 0;
     }
     const auto& image = GetText(text, size, bold);
-    Texture(image.texture, x - 2 / fontScale, y - 1 / fontScale, image.width / fontScale,
-            image.height / fontScale, color);
+    // Snap to the pixel grid: a fractional position would resample and soften small text.
+    const float scale = view.pixelScale;
+    const float left =
+        view.origin.x + std::round((x - 2 / fontScale - view.origin.x) * scale) / scale;
+    const float top =
+        view.origin.y + std::round((y - 1 / fontScale - view.origin.y) * scale) / scale;
+    Texture(image.texture, left, top, image.width / fontScale, image.height / fontScale, color);
     return (image.width - 4) / fontScale;
 }
 
