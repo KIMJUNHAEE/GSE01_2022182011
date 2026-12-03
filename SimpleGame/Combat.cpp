@@ -84,6 +84,7 @@ void GameWorld::DamagePlayer(float amount)
         return;
     }
     stats.health = (std::max)(0.f, stats.health - amount);
+    damageEvent += amount;
     invulnerability = .7f;
     Spawn(CombatText{PlayerPosition(), L"-" + std::to_wstring((int)amount), 0xff7277, 1});
     if (stats.health <= 0)
@@ -321,6 +322,7 @@ void GameWorld::DefeatEnemy(const Enemy& enemy)
 {
     monitoring.Record(time, "enemy_defeated", L"경비 기계를 처치했습니다.",
                       MonitoringVillageAt(*this, enemy.Position()), enemy.Id());
+    defeatEvents.push_back(enemy.Position());
     ++kills;
     stats.scrap += enemy.pursuit ? 1 : 3;
     GainExperience(8);

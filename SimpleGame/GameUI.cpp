@@ -188,14 +188,20 @@ void Game::HudLowHealthWarning()
 {
     const float hpRatio = Clamp01(world.stats.health / world.stats.MaxHealth());
     // Low health: a pulsing red edge is understood instantly, without reading a number.
+    // A hit adds a short, stronger flash of the same edge.
+    float lowHealth = 0;
     if (hpRatio < .3f && world.PlayerActive())
     {
-        const auto view = renderer.View();
         const float pulse = .65f + .35f * std::sin(world.time * 6);
-        const float strength = (1 - hpRatio / .3f) * .5f + .5f;
+        lowHealth = pulse * ((1 - hpRatio / .3f) * .5f + .5f);
+    }
+    const float amount = (std::max)(lowHealth, hitFlash * 1.4f);
+    if (amount > 0)
+    {
+        const auto view = renderer.View();
         for (int i = 0; i < 10; ++i)
         {
-            const float a = .055f * (1 - i / 10.f) * pulse * strength;
+            const float a = .055f * (1 - i / 10.f) * amount;
             const float t = 12;
             const Color band = Danger.Fade(a);
             canvas.Rect(view.origin.x, view.origin.y + i * t, view.width, t, band);

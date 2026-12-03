@@ -21,6 +21,24 @@ namespace
 
 // Ground contact shadow: a dense core under the feet fading out radially, so characters and
 // buildings sit on the floor instead of floating on a hard-edged disc.
+void Game::DrawFeedback()
+{
+    for (const auto& image : afterimages)
+    {
+        // A fading teal silhouette along the dash path.
+        const float a = image.life / .3f;
+        canvas.Ellipse(P(image.grid, 30), 11 * zoom, 24 * zoom, Teal.Fade(.22f * a));
+        canvas.Ellipse(P(image.grid), 16 * zoom, 6 * zoom, Teal.Fade(.25f * a), false, 1.5f * zoom);
+    }
+    for (const auto& spark : sparks)
+    {
+        const float a = spark.life / spark.duration;
+        const Vec2 p = P(spark.grid, spark.height);
+        canvas.QueueGlow(p, 9 * zoom * a, 9 * zoom * a, spark.color.Fade(.35f * a));
+        canvas.Ellipse(p, 2.2f * zoom, 2.2f * zoom, spark.color.Fade(a));
+    }
+}
+
 void Game::SoftShadow(Vec2 foot, float rx, float ry, float strength)
 {
     const Color shade(0x031419);
@@ -574,5 +592,6 @@ void Game::WorldScene()
         WorldText(P(parts->Position()).x, P(parts->Position(), 81).y, L"정원 교체 부품 · E 회수",
                   12, Teal);
     }
+    DrawFeedback();
     DrawAimGuide();
 }

@@ -58,6 +58,26 @@ private:
     Vec2 camera;
     float zoom = 1.08f, desiredZoom = 1.08f, typing = 0, arrival = 0;
     Renderer::ColorGrade grade;
+
+    // Combat feedback: screen shake and red flash on hits, sparks on kills, dash afterimages.
+    struct Spark
+    {
+        Vec2 grid, velocity;
+        float height, rise, life, duration;
+        Color color;
+    };
+
+    struct Afterimage
+    {
+        Vec2 grid;
+        float life;
+    };
+
+    std::vector<Spark> sparks;
+    std::vector<Afterimage> afterimages;
+    float shake = 0, hitFlash = 0, afterimageTimer = 0, feedbackTime = 0;
+    Vec2 shakeOffset;
+    uint32_t effectSeed = 0x2545f491u;
     float restorePulse = 0;
     int lastRestored = 0;
     bool keys[256] = {}, arrows[4] = {}, running = false, exitRequested = false;
@@ -69,6 +89,9 @@ private:
     Vec2 MoveInput() const;
     Renderer::ColorGrade TargetGrade() const;
     void UpdateGrade(float dt);
+    void UpdateFeedback(float dt);
+    void DrawFeedback();
+    float EffectRandom();
     void BeginWorld(GameWorld next);
     void OnWorldReplaced(bool showArrival);
     void KeyTitle(unsigned char key);

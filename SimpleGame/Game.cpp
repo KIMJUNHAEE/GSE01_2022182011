@@ -143,6 +143,7 @@ void Game::Tick(float dt)
     shotPressed = false;
     UpdateCharacterModels();
     world.Update(dt);
+    UpdateFeedback(dt);
     if (world.view == View::Explore && world.PendingPerks() > 0)
     {
         world.view = View::Perks;
@@ -207,6 +208,75 @@ Renderer::ColorGrade Game::TargetGrade() const
     target.tintG += .04f * restorePulse;
     target.exposure += .08f * restorePulse;
     return target;
+}
+
+float Game::EffectRandom()
+{
+    effectSeed = effectSeed * 1664525u + 1013904223u;
+    return (effectSeed >> 8) * (1.f / 16777216.f);
+}
+
+void Game::UpdateFeedback(float dt)
+{
+    feedbackTime += dt;
+    if (world.damageEvent > 0)
+    {
+        shake = (std::min)(1.f, shake + world.damageEvent / 18);
+        hitFlash = 1;
+        world.damageEvent = 0;
+    }
+    const Color palette[] = {Red, Gold, White};
+    for (const Vec2 position : world.defeatEvents)
+    {
+        for (int i = 0; i < 14; ++i)
+        {
+            const float angle = EffectRandom() * 6.2831853f, speed = 1.4f + EffectRandom() * 2.2f;
+            const float duration = .45f + EffectRandom() * .35f;
+            sparks.push_back({position,
+                              {std::cos(angle) * speed, std::sin(angle) * speed},
+                              28,
+                              60 + EffectRandom() * 90,
+                              duration,
+                              duration,
+                              palette[i % 3]});
+        }
+    }
+    world.defeatEvents.clear();
+    shake = (std::max)(0.f, shake - dt * 2.5f);
+    hitFlash = (std::max)(0.f, hitFlash - dt * 3);
+    const float amplitude = shake * shake * 7;
+    shakeOffset = {std::sin(feedbackTime * 93) * amplitude,
+                   std::cos(feedbackTime * 71) * amplitude};
+    for (auto& spark : sparks)
+    {
+        spark.grid = spark.grid + spark.velocity * dt;
+        spark.velocity = spark.velocity * std::exp(-dt * 3);
+        spark.height = (std::max)(0.f, spark.height + spark.rise * dt);
+        spark.rise -= 260 * dt;
+        spark.life -= dt;
+    }
+    sparks.erase(std::remove_if(sparks.begin(), sparks.end(),
+                                [](const Spark& spark)
+                                {
+                                    return spark.life <= 0;
+                                }),
+                 sparks.end());
+    afterimageTimer -= dt;
+    if (world.dashRemaining > 0 && afterimageTimer <= 0 && world.PlayerActive())
+    {
+        afterimages.push_back({world.PlayerPosition(), .3f});
+        afterimageTimer = .03f;
+    }
+    for (auto& image : afterimages)
+    {
+        image.life -= dt;
+    }
+    afterimages.erase(std::remove_if(afterimages.begin(), afterimages.end(),
+                                     [](const Afterimage& image)
+                                     {
+                                         return image.life <= 0;
+                                     }),
+                      afterimages.end());
 }
 
 void Game::UpdateGrade(float dt)
@@ -644,6 +714,9 @@ void Game::Map(float x, float y, float w, float h, bool full)
 
 void Game::Render()
 {
+    // Screen shake moves the camera for this frame only; gameplay math in Tick stays steady.
+    const Vec2 steadyCamera = camera;
+    camera = camera - shakeOffset * (1 / zoom);
     RenderStats::Reset();
     renderer.BeginSceneCapture();
     const auto view = renderer.View();
@@ -723,4 +796,5 @@ void Game::Render()
         }
     }
     canvas.Flush();
+    camera = steadyCamera;
 }

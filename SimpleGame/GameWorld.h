@@ -81,6 +81,9 @@ public:
     // Camp reinforcements respawn guards in uncleared villages. Verification turns them off
     // to isolate other systems from enemy pressure.
     bool campReinforcements = true;
+    // Feedback events for the presentation layer: GameWorld records, Game consumes and clears.
+    std::vector<Vec2> defeatEvents;
+    float damageEvent = 0;
     float shotCooldown = 0, invulnerability = 0, magnetTime = 0, muzzleFlash = 0;
 
     struct SceneRoots
