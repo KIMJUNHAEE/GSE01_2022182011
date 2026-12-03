@@ -16,6 +16,7 @@ public:
     void ClearCache();
     size_t CachedAssetCount() const;
     void SetView(const CanvasView& view);
+    void SetHaze(const Haze& value);
 
 private:
 
@@ -36,8 +37,9 @@ private:
     GLint rootUniform = -1, nodeUniform = -1, skinUniform = -1, footUniform = -1;
     GLint zoomUniform = -1, colorUniform = -1, emissiveUniform = -1, cutoffUniform = -1;
     GLint unlitUniform = -1, baseUvUniform = -1, emissiveUvUniform = -1;
-    GLint viewSizeUniform = -1, viewOriginUniform = -1;
+    GLint viewSizeUniform = -1, viewOriginUniform = -1, hazeUniform = -1;
     CanvasView view;
+    Haze haze;
     std::map<const ModelAsset*, GpuAsset> cache;
 
     struct Assembly

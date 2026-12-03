@@ -661,6 +661,13 @@ void Game::Render()
     if (world.view != View::Title && world.view != View::Ending)
     {
         canvas.Fill(Ink.Fade(.28f));
+        Haze haze;
+        haze.strength = .45f;
+        canvas.SetHaze(haze);
+        if (modelRenderer)
+        {
+            modelRenderer->SetHaze(haze);
+        }
         WorldScene();
         // Every glow queued while drawing the world (lamps, relays, enemies,
         // projectiles, ...) is submitted together here instead of interleaved
@@ -668,6 +675,11 @@ void Game::Render()
         // instead of breaking the batch after every single actor. See
         // Canvas::QueueGlow for the trade-off this introduces.
         canvas.FlushQueuedGlows();
+        canvas.SetHaze({});
+        if (modelRenderer)
+        {
+            modelRenderer->SetHaze({});
+        }
     }
     canvas.Flush();
     renderer.SetColorGrade(grade);

@@ -25,6 +25,15 @@ struct Color
     }
 };
 
+// Atmospheric haze for world drawing: pixels toward the screen corners fade into the backdrop
+// color, so the edge of the map melts into the sky instead of ending abruptly. Off by default
+// (strength 0) for the sky and the HUD.
+struct Haze
+{
+    Color color = Color(0x1c2b4d);
+    float strength = 0;
+};
+
 // One cached quad renders every shape, in submission order, without shape-change flushes.
 // The 1440x900 HUD safe area is centered inside a monitor-dependent world view.
 class Canvas
@@ -49,6 +58,7 @@ public:
 
     void Flush(RenderStats::FlushReason reason = RenderStats::FlushReason::EndOfFrame);
     void SetView(const CanvasView& view);
+    void SetHaze(const Haze& value);
     void Fill(Color color);
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
@@ -127,6 +137,8 @@ private:
     GLuint program = 0, instanceBuffer = 0, white = 0, currentTexture = 0;
     GLint sizeUniform = -1, originUniform = -1;
     CanvasView view;
+    Haze haze;
+    GLint hazeUniform = -1;
     float fontScale = 1;
     uint64_t textUse = 0;
     const CachedMesh& GetMesh();

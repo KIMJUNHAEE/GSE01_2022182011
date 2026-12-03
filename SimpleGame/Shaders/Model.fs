@@ -3,6 +3,7 @@ in vec3 normal;
 in vec4 vertexColor;
 in vec2 uv0;
 in vec2 uv1;
+in vec2 canvasPosition;
 uniform sampler2D u_BaseTexture;
 uniform sampler2D u_EmissiveTexture;
 uniform int u_BaseUv;
@@ -11,6 +12,9 @@ uniform vec4 u_Color;
 uniform vec3 u_Emissive;
 uniform float u_AlphaCutoff;
 uniform bool u_Unlit;
+uniform vec2 u_CanvasSize;
+uniform vec2 u_CanvasOrigin;
+uniform vec4 u_Haze; // same atmospheric haze as Canvas.fs
 out vec4 fragColor;
 
 void main()
@@ -50,5 +54,12 @@ void main()
         emission *= texture(u_EmissiveTexture, u_EmissiveUv == 0 ? uv0 : uv1).rgb;
     }
     vec3 linearColor = base.rgb * light + rim * base.a + emission;
-    fragColor = vec4(pow(max(linearColor, vec3(0.0)), vec3(1.0 / 2.2)), base.a);
+    vec3 display = pow(max(linearColor, vec3(0.0)), vec3(1.0 / 2.2));
+    if (u_Haze.a > 0.0)
+    {
+        vec2 center = u_CanvasOrigin + u_CanvasSize * 0.5;
+        float distance = length(canvasPosition - center) / (length(u_CanvasSize) * 0.5);
+        display = mix(display, u_Haze.rgb, smoothstep(0.5, 1.0, distance) * u_Haze.a);
+    }
+    fragColor = vec4(display, base.a);
 }

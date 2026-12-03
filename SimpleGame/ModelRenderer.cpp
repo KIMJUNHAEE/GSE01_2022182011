@@ -53,6 +53,7 @@ ModelRenderer::ModelRenderer()
     unlitUniform = glGetUniformLocation(program, "u_Unlit");
     viewSizeUniform = glGetUniformLocation(program, "u_CanvasSize");
     viewOriginUniform = glGetUniformLocation(program, "u_CanvasOrigin");
+    hazeUniform = glGetUniformLocation(program, "u_Haze");
     glUniformBlockBinding(program, glGetUniformBlockIndex(program, "SkinBlock"), 2);
     baseUvUniform = glGetUniformLocation(program, "u_BaseUv");
     emissiveUvUniform = glGetUniformLocation(program, "u_EmissiveUv");
@@ -101,6 +102,11 @@ void ModelRenderer::ClearCache()
 void ModelRenderer::SetView(const CanvasView& value)
 {
     view = value;
+}
+
+void ModelRenderer::SetHaze(const Haze& value)
+{
+    haze = value;
 }
 
 std::shared_ptr<const ModelAsset> ModelRenderer::MergeAssembly(const ModelActor& actor)
@@ -390,6 +396,7 @@ void ModelRenderer::Draw(const ModelActor& actor, Vec2 foot, float zoom, Canvas&
     glUniform1f(zoomUniform, zoom);
     glUniform2f(viewSizeUniform, view.width, view.height);
     glUniform2f(viewOriginUniform, view.origin.x, view.origin.y);
+    glUniform4f(hazeUniform, haze.color.r, haze.color.g, haze.color.b, haze.strength);
     const bool opaque = actor.opacity * opacity >= .999f &&
                         std::none_of(actor.materialOverrides.begin(), actor.materialOverrides.end(),
                                      [](const auto& entry)

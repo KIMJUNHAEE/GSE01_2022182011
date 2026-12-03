@@ -42,6 +42,7 @@ Canvas::Canvas()
         glUniform1i(glGetUniformLocation(program, "u_Image"), 0);
         sizeUniform = glGetUniformLocation(program, "u_CanvasSize");
         originUniform = glGetUniformLocation(program, "u_CanvasOrigin");
+        hazeUniform = glGetUniformLocation(program, "u_Haze");
         glGenBuffers(1, &instanceBuffer);
         unsigned char pixel[] = {255, 255, 255, 255};
         glGenTextures(1, &white);
@@ -144,6 +145,12 @@ void Canvas::SetView(const CanvasView& value)
     fontScale = std::clamp(view.pixelScale, .5f, 4.f);
 }
 
+void Canvas::SetHaze(const Haze& value)
+{
+    Flush();
+    haze = value;
+}
+
 void Canvas::Fill(Color color)
 {
     Rect(view.origin.x, view.origin.y, view.width, view.height, color);
@@ -171,6 +178,7 @@ void Canvas::Flush(RenderStats::FlushReason reason)
     glUseProgram(program);
     glUniform2f(sizeUniform, view.width, view.height);
     glUniform2f(originUniform, view.origin.x, view.origin.y);
+    glUniform4f(hazeUniform, haze.color.r, haze.color.g, haze.color.b, haze.strength);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, currentTexture);
     glBindVertexArray(mesh.vao);

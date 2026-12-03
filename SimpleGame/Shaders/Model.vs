@@ -25,6 +25,7 @@ out vec3 normal;
 out vec4 vertexColor;
 out vec2 uv0;
 out vec2 uv1;
+out vec2 canvasPosition;
 
 void main()
 {
@@ -39,6 +40,7 @@ void main()
     mat4 transform = u_Root * deformation;
     vec3 p = (transform * vec4(a_Position, 1.0)).xyz;
     vec2 pixel = u_Foot + vec2((p.x - p.z) * 42.0, (p.x + p.z) * 21.0 - p.y * 42.0) * u_Zoom;
+    canvasPosition = pixel;
     pixel -= u_CanvasOrigin;
     gl_Position = vec4(pixel.x * 2.0 / u_CanvasSize.x - 1.0, 1.0 - pixel.y * 2.0 / u_CanvasSize.y,
                        clamp(-(p.x + p.z + p.y) * 0.002, -0.99, 0.99), 1.0);

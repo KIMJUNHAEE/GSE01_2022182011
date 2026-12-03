@@ -18,6 +18,7 @@ uniform vec2 u_CanvasOrigin;
 out vec2 tex;
 out vec4 tint;
 out vec2 localPixel;
+out vec2 canvasPosition;
 flat out vec2 radii;
 flat out float shape;
 flat out float thickness;
@@ -33,6 +34,7 @@ void main()
     radii = i_Radii;
     shape = i_Shape;
     thickness = i_Thickness;
+    canvasPosition = position;
     position -= u_CanvasOrigin;
     gl_Position = vec4(position.x * 2.0 / u_CanvasSize.x - 1.0,
                        1.0 - position.y * 2.0 / u_CanvasSize.y, 0.0, 1.0);
