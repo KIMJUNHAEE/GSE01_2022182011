@@ -153,23 +153,23 @@ void GameWorld::UpdateCombat(float dt)
     {
         return;
     }
-    for (int camp = 0; camp < 3; ++camp)
+    for (int camp = 0; camp < Projects::Count; ++camp)
     {
         if (restored[camp] || !campReinforcements || !CampClear(camp) ||
-            (camp == 0 && planet.recovery.stage != RecoveryStage::WaitingForRoad))
+            (camp == Projects::Water && planet.recovery.stage != RecoveryStage::WaitingForRoad))
         {
             respawn[camp] = 25;
             continue;
         }
-        if ((camp == 1 && planet.garden.stage != GardenStage::WaitingForParts) ||
-            (camp == 2 && planet.harbor.collected))
+        if ((camp == Projects::Garden && planet.garden.stage != GardenStage::WaitingForParts) ||
+            (camp == Projects::Harbor && planet.harbor.collected))
         {
             respawn[camp] = 25;
             continue;
         }
         respawn[camp] -= dt;
         if (respawn[camp] <= 0 &&
-            Distance(Project(PlayerPosition()), Project(rooms[camp + 1])) > 400)
+            Distance(Project(PlayerPosition()), Project(rooms[Projects::Village(camp)])) > 400)
         {
             SpawnCamp(camp);
             respawn[camp] = 25;
@@ -489,7 +489,7 @@ void GameWorld::SpawnCamp(int camp)
     for (int i = 0; i < navigation.Count(); ++i)
     {
         Vec2 p = navigation.Position(i);
-        if (navigation.IsOpen(i) && Distance(p, rooms[camp + 1]) < 2.8f &&
+        if (navigation.IsOpen(i) && Distance(p, rooms[Projects::Village(camp)]) < 2.8f &&
             Distance(Project(p), Project(PlayerPosition())) > 240)
         {
             candidates.push_back(p);

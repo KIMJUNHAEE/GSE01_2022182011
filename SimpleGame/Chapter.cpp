@@ -14,8 +14,8 @@ void GameWorld::GenerateHarbor()
             entry.second.name = L"보급관 레온";
         }
     }
-    harbor.cargo = Spawn(Prop(PropKind::Crate, rooms[3] + Vec2{0, -6}, .8f, .8f, 35)).Id();
-    Prop terminal(PropKind::Habitat, rooms[3] + Vec2{0, PlanetRules::FacilityCenterY},
+    harbor.cargo = Spawn(Prop(PropKind::Crate, rooms[Projects::HarborVillage] + Vec2{0, -6}, .8f, .8f, 35)).Id();
+    Prop terminal(PropKind::Habitat, rooms[Projects::HarborVillage] + Vec2{0, PlanetRules::FacilityCenterY},
                   PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 151);
     terminal.modelBinding = "Facility.CargoTerminal";
     harbor.terminal = Spawn(terminal).Id();
@@ -40,7 +40,7 @@ void GameWorld::UpdateHarbor(float dt)
     }
     if (!harbor.collected)
     {
-        if (ApproachResident(harbor.carrier, cargo->Position() + Vec2{0, 1}, 3))
+        if (ApproachResident(harbor.carrier, cargo->Position() + Vec2{0, 1}, Projects::HarborVillage))
         {
             harbor.collected = true;
             scene.Find(harbor.cargo)->SetActive(false);
@@ -50,7 +50,7 @@ void GameWorld::UpdateHarbor(float dt)
         return;
     }
     const Vec2 worksite = terminal->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
-    if (!ApproachResident(harbor.carrier, worksite, 3))
+    if (!ApproachResident(harbor.carrier, worksite, Projects::HarborVillage))
     {
         return;
     }
@@ -60,7 +60,8 @@ void GameWorld::UpdateHarbor(float dt)
         harbor.complete = true;
         harbor.history.push_back(
             L"흑항 정비소 가동! 설비 앞에서 E로 회복·강화·보급을 구매할 수 있다.");
-        monitoring.Record(time, "harbor_restored", harbor.history.back(), 3, harbor.terminal);
+        monitoring.Record(time, "harbor_restored", harbor.history.back(), Projects::HarborVillage,
+                          harbor.terminal);
         Notify(harbor.history.back());
         GainExperience(100);
         stats.scrap += 12;
@@ -87,7 +88,7 @@ std::wstring GameWorld::HarborHint() const
 Vec2 GameWorld::HarborObjective() const
 {
     const auto* actor = scene.Find(planet.harbor.collected ? planet.harbor.terminal : relays[2]);
-    return actor ? actor->Position() : rooms[3];
+    return actor ? actor->Position() : rooms[Projects::HarborVillage];
 }
 
 bool GameWorld::FacilityReady(int index) const
@@ -96,8 +97,8 @@ bool GameWorld::FacilityReady(int index) const
     {
         return false;
     }
-    return index == 0   ? planet.recovery.stage == RecoveryStage::Complete
-           : index == 1 ? planet.garden.stage == GardenStage::Complete
+    return index == Projects::Water    ? planet.recovery.stage == RecoveryStage::Complete
+           : index == Projects::Garden ? planet.garden.stage == GardenStage::Complete
                         : planet.harbor.complete;
 }
 

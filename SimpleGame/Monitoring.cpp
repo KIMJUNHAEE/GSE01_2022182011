@@ -369,7 +369,8 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
         village.Text("alignment", Alignment(profile.alignment));
         village.Text("alignmentSource", "designer_metadata");
         const int threats = mobCounts[profile.id];
-        const bool relay = profile.id >= 1 && profile.id <= 3 && world.restored[profile.id - 1];
+        const bool projectVillage = Projects::IsProjectVillage(profile.id);
+        const bool relay = projectVillage && world.restored[Projects::OfVillage(profile.id)];
         const char* mood = threats > 0 ? "threatened" : relay ? "recovering" : "quiet";
         village.Text("mood", mood);
         village.Text("moodSource", "derived_from_active_mobs_and_relay");
@@ -405,7 +406,7 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
         }
         village.Num("knownVillages", knownReports);
         village.Raw("relayRestored",
-                    profile.id >= 1 && profile.id <= 3 ? (relay ? "true" : "false") : "null");
+                    projectVillage ? (relay ? "true" : "false") : "null");
         bool located = false;
         for (const auto& district : world.districts)
         {

@@ -20,6 +20,43 @@ namespace PlanetRules
     constexpr float MigrationCooldown = 120.f;
 } // namespace PlanetRules
 
+// The three restoration projects. Each one belongs to a single village, and the per-project
+// arrays (restored, relays, guard camps, selectedProject) use the project index:
+//   project 0 Water  -> village 1 (제7 주거구역)
+//   project 1 Garden -> village 2 (정원 마을)
+//   project 2 Harbor -> village 3 (흑항 교역 마을)
+namespace Projects
+{
+    constexpr int Water = 0;
+    constexpr int Garden = 1;
+    constexpr int Harbor = 2;
+    constexpr int Count = 3;
+
+    constexpr int WaterVillage = 1;
+    constexpr int GardenVillage = 2;
+    constexpr int HarborVillage = 3;
+
+    constexpr int Village(int project)
+    {
+        return project + 1;
+    }
+
+    constexpr bool IsProjectVillage(int village)
+    {
+        return village >= Village(0) && village < Village(Count);
+    }
+
+    // Only valid when IsProjectVillage(village).
+    constexpr int OfVillage(int village)
+    {
+        return village - 1;
+    }
+
+    static_assert(Village(Water) == WaterVillage && Village(Garden) == GardenVillage &&
+                      Village(Harbor) == HarborVillage,
+                  "Project and village numbering drifted apart");
+} // namespace Projects
+
 enum class NpcDisposition
 {
     Peaceful,

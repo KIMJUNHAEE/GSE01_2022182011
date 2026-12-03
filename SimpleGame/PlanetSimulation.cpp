@@ -49,7 +49,7 @@ void GameWorld::RefreshVillageNews()
         auto& village = planet.villages[i];
         village.safety =
             std::clamp(safety[i] - threats[i] * 7.f, 0.f, 100.f);
-        village.prosperity = prosperity[i] + (i >= 1 && i <= 3 && restored[i - 1] ? 5.f : 0.f) +
+        village.prosperity = prosperity[i] + (Projects::IsProjectVillage(i) && restored[Projects::OfVillage(i)] ? 5.f : 0.f) +
                              (i == 1 && planet.recovery.stage == RecoveryStage::Complete ? 12.f : 0.f);
         if (i == 2 && planet.garden.stage == GardenStage::Complete)
         {
@@ -314,7 +314,7 @@ void GameWorld::GenerateRecovery()
             resident.name = L"정비공 테오";
         }
     }
-    Prop pump(PropKind::Habitat, rooms[1] + Vec2{0, PlanetRules::FacilityCenterY},
+    Prop pump(PropKind::Habitat, rooms[Projects::WaterVillage] + Vec2{0, PlanetRules::FacilityCenterY},
               PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 158);
     pump.modelBinding = "Facility.WaterPump";
     recovery.pump = Spawn(pump).Id();
@@ -338,7 +338,7 @@ void GameWorld::SetRecoveryStage(RecoveryStage stage, const std::wstring& messag
     recovery.stage = stage;
     recovery.interactionTime = 0;
     recovery.history.push_back(message);
-    monitoring.Record(time, "settlement_recovery", message, 1, recovery.pump);
+    monitoring.Record(time, "settlement_recovery", message, Projects::WaterVillage, recovery.pump);
     Notify(message);
     if (stage == RecoveryStage::Complete)
     {
@@ -385,7 +385,7 @@ void GameWorld::UpdateRecovery(float dt)
             }
             break;
         case RecoveryStage::Delivering:
-            if (ApproachResident(recovery.courier, handover, 1))
+            if (ApproachResident(recovery.courier, handover, Projects::WaterVillage))
             {
                 SetRecoveryStage(RecoveryStage::HandingOver,
                                  L"루나가 세라에게 도착했다. 편지와 수리 부품을 건넨다.");
@@ -409,7 +409,7 @@ void GameWorld::UpdateRecovery(float dt)
             }
             break;
         case RecoveryStage::CallingEngineer:
-            if (ApproachResident(recovery.engineer, briefing, 1))
+            if (ApproachResident(recovery.engineer, briefing, Projects::WaterVillage))
             {
                 SetRecoveryStage(RecoveryStage::BriefingEngineer,
                                  L"세라가 테오에게 부품을 넘기며 급수 장치의 고장을 설명한다.");
@@ -424,14 +424,14 @@ void GameWorld::UpdateRecovery(float dt)
             }
             break;
         case RecoveryStage::GoingToPump:
-            if (ApproachResident(recovery.engineer, worksite, 1))
+            if (ApproachResident(recovery.engineer, worksite, Projects::WaterVillage))
             {
                 SetRecoveryStage(RecoveryStage::Repairing,
                                  L"테오가 급수 장치를 수리한다. 장치 앞에서 E로 작업을 도울 수 있다.");
             }
             break;
         case RecoveryStage::Repairing:
-            if (!ApproachResident(recovery.engineer, worksite, 1))
+            if (!ApproachResident(recovery.engineer, worksite, Projects::WaterVillage))
             {
                 recovery.interactionTime = 0;
                 break;
@@ -490,7 +490,7 @@ Vec2 GameWorld::RecoveryObjective() const
                            : recovery.stage <= RecoveryStage::BriefingEngineer ? recovery.engineer
                                                                                : recovery.pump;
     const auto* actor = scene.Find(target);
-    return actor ? actor->Position() : rooms[1];
+    return actor ? actor->Position() : rooms[Projects::WaterVillage];
 }
 
 std::wstring GameWorld::RecoveryBubble(ActorId actor) const
@@ -556,10 +556,11 @@ void GameWorld::GenerateGarden()
             resident.name = L"재배 담당 미라";
         }
     }
-    Prop parts(PropKind::Crate, {rooms[2].x + 6, (rooms[1].y + rooms[2].y) * .5f}, .7f, .7f, 30);
+    Prop parts(PropKind::Crate, {rooms[Projects::GardenVillage].x + 6,
+                                    (rooms[Projects::WaterVillage].y + rooms[Projects::GardenVillage].y) * .5f}, .7f, .7f, 30);
     parts.modelBinding = "Prop.Crate";
     garden.parts = Spawn(parts).Id();
-    Prop bed(PropKind::Habitat, rooms[2] + Vec2{0, PlanetRules::FacilityCenterY},
+    Prop bed(PropKind::Habitat, rooms[Projects::GardenVillage] + Vec2{0, PlanetRules::FacilityCenterY},
              PlanetRules::FacilityWidth, PlanetRules::FacilityDepth, 147);
     bed.modelBinding = "Facility.IrrigationBed";
     garden.bed = Spawn(bed).Id();
@@ -582,7 +583,7 @@ void GameWorld::SetGardenStage(GardenStage stage, const std::wstring& message)
     garden.stage = stage;
     garden.workTime = 0;
     garden.history.push_back(message);
-    monitoring.Record(time, "garden_recovery", message, 2, garden.bed);
+    monitoring.Record(time, "garden_recovery", message, Projects::GardenVillage, garden.bed);
     Notify(message);
     if (stage == GardenStage::Complete)
     {
@@ -617,7 +618,7 @@ void GameWorld::UpdateGarden(float dt)
         return;
     }
     const Vec2 worksite = bed->Position() + Vec2{0, PlanetRules::FacilityFrontOffset};
-    const bool gardenerReady = ApproachResident(garden.gardener, worksite, 2);
+    const bool gardenerReady = ApproachResident(garden.gardener, worksite, Projects::GardenVillage);
     switch (garden.stage)
     {
         case GardenStage::WaitingForParts:
@@ -629,7 +630,7 @@ void GameWorld::UpdateGarden(float dt)
             break;
         case GardenStage::Fetching:
             if (parts->IsActive() &&
-                ApproachResident(garden.courier, parts->Position() + Vec2{0, 1}, 2))
+                ApproachResident(garden.courier, parts->Position() + Vec2{0, 1}, Projects::GardenVillage))
             {
                 scene.Find(garden.parts)->SetActive(false);
                 SetGardenStage(GardenStage::Returning,
@@ -637,7 +638,7 @@ void GameWorld::UpdateGarden(float dt)
             }
             break;
         case GardenStage::Returning:
-            if (ApproachResident(garden.courier, worksite + Vec2{.85f, 0}, 2) && gardenerReady &&
+            if (ApproachResident(garden.courier, worksite + Vec2{.85f, 0}, Projects::GardenVillage) && gardenerReady &&
                 Distance(courier->Position(), gardener->Position()) < 1.2f)
             {
                 garden.workTime += dt;
@@ -681,14 +682,14 @@ bool GameWorld::InteractGarden(ActorId actor)
         courier.waypoint = 0;
         SetGardenStage(GardenStage::PlayerCarrying,
                        L"교체 부품을 확보했다. 정원의 미라에게 E로 전달하자.");
-        planet.selectedProject = 1;
+        planet.selectedProject = Projects::Garden;
         return true;
     }
     if (actor != garden.bed && actor != garden.gardener && actor != garden.courier)
     {
         return false;
     }
-    planet.selectedProject = 1;
+    planet.selectedProject = Projects::Garden;
     if (garden.stage == GardenStage::PlayerCarrying)
     {
         const auto* gardener = scene.Find(garden.gardener);
@@ -754,7 +755,7 @@ Vec2 GameWorld::GardenObjective() const
         target = garden.courier;
     }
     const auto* actor = scene.Find(target);
-    return actor ? actor->Position() : rooms[2];
+    return actor ? actor->Position() : rooms[Projects::GardenVillage];
 }
 
 std::wstring GameWorld::ProjectText() const
@@ -763,8 +764,8 @@ std::wstring GameWorld::ProjectText() const
     {
         return L"문양의 메아리 · 유적 신호 조사";
     }
-    return planet.selectedProject == 2   ? HarborText()
-           : planet.selectedProject == 1 ? GardenText()
+    return planet.selectedProject == Projects::Harbor   ? HarborText()
+           : planet.selectedProject == Projects::Garden ? GardenText()
                                          : RecoveryText();
 }
 
@@ -774,15 +775,15 @@ std::wstring GameWorld::ProjectHint() const
     {
         return L"유적 단말에 다가가 E로 조사하세요. 리브의 문양이 반응합니다.";
     }
-    return planet.selectedProject == 2   ? HarborHint()
-           : planet.selectedProject == 1 ? GardenHint()
+    return planet.selectedProject == Projects::Harbor   ? HarborHint()
+           : planet.selectedProject == Projects::Garden ? GardenHint()
                                          : RecoveryHint();
 }
 
 const std::vector<std::wstring>& GameWorld::ProjectHistory() const
 {
-    return planet.selectedProject == 2   ? planet.harbor.history
-           : planet.selectedProject == 1 ? planet.garden.history
+    return planet.selectedProject == Projects::Harbor   ? planet.harbor.history
+           : planet.selectedProject == Projects::Garden ? planet.garden.history
                                          : planet.recovery.history;
 }
 

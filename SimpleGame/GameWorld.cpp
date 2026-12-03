@@ -488,7 +488,7 @@ void GameWorld::Interact()
     }
     if (p.Id() == planet.harbor.terminal || p.Id() == planet.harbor.carrier)
     {
-        planet.selectedProject = 2;
+        planet.selectedProject = Projects::Harbor;
         if (planet.harbor.complete && phase == ChapterPhase::Restoring)
         {
             view = View::Shop;
@@ -513,7 +513,7 @@ void GameWorld::Interact()
             recovery.interactionTime += 5;
             Notify(L"부품 조립을 도왔다. 수리 작업 5초 단축");
             monitoring.Record(time, "repair_assisted", L"리브가 테오의 수리를 도왔습니다.",
-                              1, p.Id());
+                              Projects::WaterVillage, p.Id());
         }
         else
         {
@@ -727,8 +727,8 @@ Vec2 GameWorld::Objective() const
     {
         return RelayPosition(project);
     }
-    return project == 2   ? HarborObjective()
-           : project == 1 ? GardenObjective()
+    return project == Projects::Harbor   ? HarborObjective()
+           : project == Projects::Garden ? GardenObjective()
                           : RecoveryObjective();
 }
 
@@ -761,8 +761,8 @@ std::wstring GameWorld::ObjectiveText() const
     }
     if (!CampClear(project))
     {
-        return project == 0   ? L"주거구역의 몬스터를 처치하고 급수 시설 복구"
-               : project == 1 ? L"정원의 몬스터를 처치하고 재배 설비 복구"
+        return project == Projects::Water    ? L"주거구역의 몬스터를 처치하고 급수 시설 복구"
+               : project == Projects::Garden ? L"정원의 몬스터를 처치하고 재배 설비 복구"
                               : L"흑항의 몬스터를 처치하고 보급 설비 복구";
     }
     return ProjectText();

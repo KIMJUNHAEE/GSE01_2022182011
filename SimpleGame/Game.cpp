@@ -314,7 +314,7 @@ void Game::Key(unsigned char key, bool down)
     }
     if (key == 9 && world.view != View::Pause)
     {
-        world.planet.selectedProject = (world.planet.selectedProject + 1) % 3;
+        world.planet.selectedProject = (world.planet.selectedProject + 1) % Projects::Count;
         ClearInput();
         return;
     }
