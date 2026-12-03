@@ -13,4 +13,5 @@ E interact, Q scan, H emergency supply, Tab switch village project,
 Esc pause, Enter start, F7 reload models, F8 toggle LowPoly/2D art.
 Run with --verify --no-monitor for deterministic traversal/quest tests and
 framebuffer captures.
+Font: 경기천년제목 by Gyeonggi Province (KOGL Type 1), Resources/Fonts/GyeonggiTitle.
 See the Korean v0.2 guide in the repository root for the scope and full walkthrough.

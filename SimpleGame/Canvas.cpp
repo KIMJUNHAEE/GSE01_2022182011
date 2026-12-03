@@ -9,8 +9,30 @@
 #include <stdexcept>
 #include <type_traits>
 
+// 경기천년제목 (경기도, 공공누리 제1유형). Registered for this process only, nothing is installed.
+void Canvas::LoadFonts()
+{
+    const std::wstring folder = L"Resources/Fonts/GyeonggiTitle/";
+    const std::wstring files[] = {folder + L"GyeonggiTitle-Medium.ttf",
+                                  folder + L"GyeonggiTitle-Bold.ttf"};
+    for (const auto& file : files)
+    {
+        if (AddFontResourceExW(file.c_str(), FR_PRIVATE, nullptr) > 0)
+        {
+            loadedFonts.push_back(file);
+        }
+    }
+    if (loadedFonts.size() == std::size(files))
+    {
+        // GDI sees each weight as its own family (name ID 1).
+        regularFace = L"GyeonggiTitle Medium";
+        boldFace = L"GyeonggiTitle Bold";
+    }
+}
+
 Canvas::Canvas()
 {
+    LoadFonts();
     static_assert(std::is_standard_layout_v<MeshVertex> && std::is_standard_layout_v<Instance>);
     static_assert(sizeof(Vec2) == 2 * sizeof(float) && sizeof(Color) == 4 * sizeof(float));
     try
@@ -43,6 +65,10 @@ Canvas::Canvas()
 Canvas::~Canvas()
 {
     Release();
+    for (const auto& file : loadedFonts)
+    {
+        RemoveFontResourceExW(file.c_str(), FR_PRIVATE, nullptr);
+    }
 }
 
 void Canvas::Release()
@@ -291,9 +317,10 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
         textCache.erase(oldest);
     }
     HDC dc = CreateCompatibleDC(nullptr);
-    HFONT font = CreateFontW(-size, 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE,
-                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Malgun Gothic");
+    const int weight = bold ? (UsingGameFont() ? FW_BOLD : FW_SEMIBOLD) : FW_NORMAL;
+    HFONT font = CreateFontW(-size, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                             DEFAULT_PITCH, (bold ? boldFace : regularFace).c_str());
     HGDIOBJ oldFont = SelectObject(dc, font);
     SIZE extent = {};
     GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);

@@ -68,6 +68,12 @@ public:
                bool bold = false);
     float Measure(const std::wstring& text, int size, bool bold = false);
 
+    // True when the bundled game font loaded; otherwise text falls back to Malgun Gothic.
+    bool UsingGameFont() const
+    {
+        return !loadedFonts.empty();
+    }
+
 private:
 
     struct MeshVertex
@@ -106,6 +112,8 @@ private:
     };
 
     std::map<std::wstring, TextImage> textCache;
+    std::vector<std::wstring> loadedFonts;
+    std::wstring regularFace = L"Malgun Gothic", boldFace = L"Malgun Gothic";
     std::vector<CachedMesh> meshes;
     std::vector<Instance> instances;
     std::vector<QueuedGlow> queuedGlows;
@@ -118,5 +126,6 @@ private:
     const CachedMesh& GetMesh();
     void Submit(GLuint texture, const Instance& instance);
     void Release();
+    void LoadFonts();
     const TextImage& GetText(const std::wstring& text, int size, bool bold);
 };
