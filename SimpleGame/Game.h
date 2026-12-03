@@ -99,7 +99,7 @@ private:
     void Portrait(float x, float y, float w, float h, int kind);
     void WorldScene();
     void DrawEnemy(const Enemy& enemy);
-    void DrawWeapon(const SceneEffect& effect);
+    void DrawPlayerHitRing(const SceneEffect& effect);
     void DrawEnemyWarning(const Enemy& enemy);
     void DrawAimGuide();
     void CombatHUD();

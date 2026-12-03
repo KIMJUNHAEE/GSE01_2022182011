@@ -26,21 +26,9 @@ namespace
     }
 } // namespace
 
-void Game::DrawWeapon(const SceneEffect& effect)
+// The weapon itself is not drawn; aim is shown by DrawAimGuide. Only the hit ring remains.
+void Game::DrawPlayerHitRing(const SceneEffect& effect)
 {
-    Vec2 origin = P(effect.Position(), 24);
-    Vec2 direction = world.aim;
-    Vec2 grip = origin + direction * (9 * zoom);
-    Vec2 muzzle = origin + direction * (26 * zoom);
-    canvas.Line(grip + Vec2{0, 3 * zoom}, muzzle + Vec2{0, 3 * zoom}, Ink, 10 * zoom);
-    canvas.Line(grip, muzzle, Color(0x70858b), 8 * zoom);
-    canvas.Line(grip - direction * (4 * zoom), muzzle - direction * (5 * zoom), Teal, 2 * zoom);
-    canvas.Ellipse(muzzle, 3 * zoom, 3 * zoom, Teal);
-    if (world.muzzleFlash > 0)
-    {
-        canvas.QueueGlow(muzzle, 26 * zoom, 23 * zoom, Gold.Fade(.65f));
-        canvas.Line(muzzle, muzzle + direction * (16 * zoom), White, 4 * zoom);
-    }
     if (world.invulnerability > 0)
     {
         canvas.Ellipse(P(effect.Position(), 25), 23 * zoom, 34 * zoom,
@@ -157,18 +145,30 @@ void Game::DrawAimGuide()
     if (world.PlayerActive() && mouseInside && world.view == View::Explore &&
         !UiLayout::OverMinimap(mouse))
     {
-        Vec2 origin = P(world.PlayerPosition(), 24);
-        for (float distance = 38; distance < world.stats.Range(); distance += 20)
+        // Direction: a chevron just outside the player. Range: a dotted line that stops at walls,
+        // ending in a tick at maximum range (or where a wall blocks the shot).
+        const Vec2 origin = P(world.PlayerPosition(), 24);
+        const Vec2 aim = world.aim, side = {-aim.y, aim.x};
+        const float range = world.stats.Range();
+        const float flash = world.muzzleFlash > 0 ? 1.f : 0.f;
+        const Vec2 tip = origin + aim * (34 * zoom);
+        canvas.Triangle(tip, tip - aim * (10 * zoom) + side * (6 * zoom),
+                        tip - aim * (10 * zoom) - side * (6 * zoom),
+                        Teal.Fade(.85f + .15f * flash));
+        float reach = range;
+        for (float distance = 46; distance < range; distance += 18)
         {
-            Vec2 grid = world.PlayerPosition() + GameWorld::Unproject(world.aim * distance);
+            const Vec2 grid = world.PlayerPosition() + GameWorld::Unproject(aim * distance);
             if (!world.Walkable(grid, .035f))
             {
+                reach = distance;
                 break;
             }
-            canvas.Ellipse(origin + world.aim * (distance * zoom), 1.1f, 1.1f, Teal.Fade(.33f));
+            canvas.Ellipse(origin + aim * (distance * zoom), 1.6f * zoom, 1.6f * zoom,
+                           Teal.Fade(.45f));
         }
-        Vec2 end = origin + world.aim * (world.stats.Range() * zoom);
-        Vec2 perpendicular = {-world.aim.y, world.aim.x};
-        canvas.Line(end - perpendicular * 6, end + perpendicular * 6, Teal.Fade(.5f));
+        const Vec2 end = origin + aim * (reach * zoom);
+        const Color endColor = reach < range ? Muted.Fade(.8f) : Teal.Fade(.8f);
+        canvas.Line(end - side * (8 * zoom), end + side * (8 * zoom), endColor, 2 * zoom);
     }
 }

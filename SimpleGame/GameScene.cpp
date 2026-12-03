@@ -44,7 +44,7 @@ void Game::Draw(const SceneEffect& effect)
     switch (effect.kind)
     {
         case EffectKind::Weapon:
-            DrawWeapon(effect);
+            DrawPlayerHitRing(effect);
             break;
         case EffectKind::PlayerRing:
             canvas.Ellipse(P(effect.Position()), 20 * zoom, 9 * zoom, Teal.Fade(.7f), false,
