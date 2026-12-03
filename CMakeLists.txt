@@ -115,6 +115,7 @@ set(game_sources
     GameWorld.cpp
     LevelOne.cpp
     Chapter.cpp
+    StoryText.cpp
     RecoveryProject.cpp
     GardenProject.cpp
     HarborProject.cpp

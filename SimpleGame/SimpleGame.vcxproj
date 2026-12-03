@@ -175,6 +175,7 @@
   <ItemGroup>
     <ClInclude Include="Input.h" />
     <ClInclude Include="UiKit.h" />
+    <ClInclude Include="StoryText.h" />
     <ClInclude Include="WorldPalette.h" />
     <ClInclude Include="WindowMetrics.h" />
     <ClInclude Include="GlfwInput.h" />
@@ -231,6 +232,7 @@
     <ClCompile Include="GameWorld.cpp" />
     <ClCompile Include="LevelOne.cpp" />
     <ClCompile Include="Chapter.cpp" />
+    <ClCompile Include="StoryText.cpp" />
     <ClCompile Include="RecoveryProject.cpp" />
     <ClCompile Include="GardenProject.cpp" />
     <ClCompile Include="HarborProject.cpp" />

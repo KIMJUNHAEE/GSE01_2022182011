@@ -2,6 +2,7 @@
 #include "Game.h"
 #include "UiKit.h"
 #include "WorldPalette.h"
+#include "StoryText.h"
 #include <algorithm>
 #include <cmath>
 
@@ -511,16 +512,14 @@ void Game::Journal()
     canvas.Text(rx, ry, L"기억의 잔향  " + std::to_wstring(world.MemoryCount()) + L" / 3", 12,
                 Accent, true);
     ry += 28;
-    const wchar_t* notes[] = {L"항해 기록 — 이름을 잊어도, 내민 손은 누군가 기억한다.",
-                              L"정원의 편지 — 기다리는 것도 내가 고른 일이다.",
-                              L"삭제된 명령 — 보호는 선택권을 대체하지 않는다."};
     for (int i = 0; i < 3; ++i)
     {
         const bool found = world.found[i];
         Diamond(canvas, {rx + 6, ry + 10}, 6, found ? Accent : Raised);
         ry += Lines(canvas, rx + 22, ry,
-                    Wrap(canvas, found ? notes[i] : L"아직 발견하지 못한 기록", rw - 22, 13), 13,
-                    found ? Text : Dim, 20);
+                    Wrap(canvas, found ? Story::Memories[i].summary : L"아직 발견하지 못한 기록",
+                         rw - 22, 13),
+                    13, found ? Text : Dim, 20);
         ry += 10;
     }
 

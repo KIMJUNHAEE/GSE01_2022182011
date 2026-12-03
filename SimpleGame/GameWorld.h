@@ -221,7 +221,7 @@ public:
 
 private:
 
-    void Say(std::initializer_list<DialogueLine> lines);
+    void Say(const std::vector<DialogueLine>& lines);
     void UpdateNearby();
     void TrackVillageVisit();
     void UpdateCompanion(float dt);
