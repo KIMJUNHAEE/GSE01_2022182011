@@ -167,9 +167,30 @@ def main():
     mobs = {p.stem for p in glbs if p.parent.name == "Mobs"}
     assert len(mobs) == 7 and mobs <= used, "Every completed mob must have a runtime binding"
     assert preset_ids <= used, "Every completed NPC preset must have a runtime binding"
-    scenery_source = (ROOT.parents[3] / "SimpleGame/PlanetGeneration.cpp").read_text(encoding="utf-8")
-    for key in re.findall(r'"((?:Environment|Prop)\.[^"]+)"', scenery_source):
+    scenery_source = "\n".join((ROOT.parents[3] / f"SimpleGame/{name}.cpp").read_text(encoding="utf-8")
+                               for name in ("PlanetGeneration", "PlanetSimulation", "Chapter",
+                                            "RecoveryProject", "GardenProject", "HarborProject"))
+    for key in re.findall(r'"((?:Environment|Prop|Village|Facility)\.[^"]+)"', scenery_source):
         assert key in bindings, f"Unbound village scenery: {key}"
+    architecture = metadata("Data/village_architecture.json", 1)
+    assert len(architecture["assets"]) == 33 and len(architecture["themes"]) == 5
+    for theme in architecture["themes"]:
+        prefix = f"Village.{theme['theme']}."
+        homes = [bindings[prefix + f"Home{i}"]["assets"][0] for i in range(3)]
+        assert len(set(homes)) == 3
+        assert all(prefix + name in bindings for name in theme["landmarks"])
+    for row in architecture["assets"]:
+        glb = glbs[ROOT / row["file"]]
+        assert len(glb.data["meshes"]) == 1 and len(glb.data["materials"]) == 1
+        primitives = glb.data["meshes"][0]["primitives"]
+        assert len(primitives) == 1 and "COLOR_0" in primitives[0]["attributes"]
+        assert 0 < row["triangles"] < 1500
+        assert abs(row["bounds_blender"][0][2]) < .00001
+        if "_Facility_" in row["asset_id"]:
+            positions = glb.accessor(primitives[0]["attributes"]["POSITION"])
+            width, depth = (max(p[axis] for p in positions) - min(p[axis] for p in positions)
+                            for axis in (0, 2))
+            assert width >= 4.8 and depth >= 4.0, f"Quest facility is undersized: {row['asset_id']}"
     for key in ("Prop.Lamp", "Prop.Relay", "NPC.Story", "NPC.Captain"):
         assert not bindings[key].get("fit_footprint", False), f"Narrow collision boxes shrink {key}"
     assert all(row["loop"] == (row["clip_id"] in {"Idle", "Walk", "Run"}) for row in clips)
@@ -177,6 +198,7 @@ def main():
     print(f"PASS {len(presets)} NPC presets, palettes, runtime bindings, {shared_parts} parts sharing one named skeleton")
     print(f"PASS {len(clips)} rig clip metadata entries; read-only asset compatibility check only")
     print(f"PASS {len(bindings)} runtime visual profiles: all 7 mobs, 16 NPC presets, village scenery")
+    print("PASS 33 village assets: 15 home types, 15 landmarks, 3 facilities; single-material vertex colors")
     print(f"PASS schema compatibility: rig catalog {rigs['schema_version']}, required loader metadata fields, invalid/major-version rejection")
     print("NOTE: C++ loader / shaders / GPU rendering were not compiled or run.")
 

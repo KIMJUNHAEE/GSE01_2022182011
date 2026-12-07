@@ -2,102 +2,369 @@
   "schema_version": 2,
   "bindings": {
     "Prop.Habitat": {
-      "assets": ["SM_ELY_BLD_000_Habitat"],
+      "assets": [
+        "SM_ELY_BLD_000_Habitat"
+      ],
       "fit_footprint": true
     },
     "Prop.Archive": {
-      "assets": ["SM_ELY_BLD_002_Archive"],
+      "assets": [
+        "SM_ELY_BLD_002_Archive"
+      ],
       "fit_footprint": true
     },
     "Prop.Tree": {
-      "assets": ["SM_ELY_NAT_003_PrunedTree", "SM_RUI_NAT_002_FossilTree"],
+      "assets": [
+        "SM_ELY_NAT_003_PrunedTree",
+        "SM_RUI_NAT_002_FossilTree"
+      ],
       "scale": 1.05
     },
     "Prop.Rock": {
-      "assets": ["SM_ELY_NAT_000_RockTall", "SM_ELY_NAT_001_RockFlat"],
+      "assets": [
+        "SM_ELY_NAT_000_RockTall",
+        "SM_ELY_NAT_001_RockFlat"
+      ],
       "scale": 0.85
     },
     "Prop.GroundCover": {
-      "assets": ["SM_ELY_NAT_002_DryGrass", "SM_RUI_NAT_003_Fern"],
+      "assets": [
+        "SM_ELY_NAT_002_DryGrass",
+        "SM_RUI_NAT_003_Fern"
+      ],
       "scale": 1.15
     },
     "Prop.Crate": {
-      "assets": ["SM_COM_PROP_000_CargoCrate"],
+      "assets": [
+        "SM_COM_PROP_000_CargoCrate"
+      ],
       "fit_footprint": true
     },
     "Prop.Lamp": {
-      "assets": ["SM_ELY_PROP_001_StreetLamp"],
+      "assets": [
+        "SM_ELY_PROP_001_StreetLamp"
+      ],
       "scale": 0.8
     },
     "Prop.Relay": {
-      "assets": ["SM_ELY_PROP_002_Relay"],
+      "assets": [
+        "SM_ELY_PROP_002_Relay"
+      ],
       "scale": 0.9
     },
     "Prop.Core": {
-      "assets": ["SM_ELY_PROP_003_OracleTerminal"],
+      "assets": [
+        "SM_ELY_PROP_003_OracleTerminal"
+      ],
       "fit_footprint": true
     },
     "Prop.Ship": {
-      "assets": ["SM_COM_SHIP_000_Nomad"],
+      "assets": [
+        "SM_COM_SHIP_000_Nomad"
+      ],
       "fit_footprint": true
     },
     "Environment.Workshop": {
-      "assets": ["SM_ELY_BLD_001_Workshop"],
+      "assets": [
+        "SM_ELY_BLD_001_Workshop"
+      ],
       "fit_footprint": true
     },
     "Environment.ControlSpire": {
-      "assets": ["SM_ELY_BLD_003_ControlSpire"],
+      "assets": [
+        "SM_ELY_BLD_003_ControlSpire"
+      ],
       "fit_footprint": true
     },
     "Environment.Checkpoint": {
-      "assets": ["SM_ELY_BLD_004_CheckpointGate"],
+      "assets": [
+        "SM_ELY_BLD_004_CheckpointGate"
+      ],
       "fit_footprint": true
     },
     "Environment.Planter": {
-      "assets": ["SM_ELY_PROP_000_Planter"]
+      "assets": [
+        "SM_ELY_PROP_000_Planter"
+      ]
     },
     "Environment.Barrel": {
-      "assets": ["SM_COM_PROP_001_Barrel"],
+      "assets": [
+        "SM_COM_PROP_001_Barrel"
+      ],
       "fit_footprint": true
     },
     "Environment.Bench": {
-      "assets": ["SM_COM_PROP_002_Bench"],
+      "assets": [
+        "SM_COM_PROP_002_Bench"
+      ],
       "fit_footprint": true
     },
     "Environment.Antenna": {
-      "assets": ["SM_COM_PROP_003_Antenna"],
+      "assets": [
+        "SM_COM_PROP_003_Antenna"
+      ],
       "fit_footprint": true
     },
     "Effect.LandingPad": {
-      "assets": ["SM_COM_MOD_000_LandingPad"],
+      "assets": [
+        "SM_COM_MOD_000_LandingPad"
+      ],
       "scale": 0.65
     },
     "Enemy.Drone": {
-      "assets": ["SM_MOB_ELY_000_ScrapRunner", "SM_MOB_ELY_004_TraceHound", "SM_MOB_ELY_005_CargoMite"],
+      "assets": [
+        "SM_MOB_ELY_000_ScrapRunner",
+        "SM_MOB_ELY_004_TraceHound",
+        "SM_MOB_ELY_005_CargoMite"
+      ],
       "fit_footprint": true
     },
     "Enemy.Sentry": {
-      "assets": ["SM_MOB_ELY_001_PatrolSentinel", "SM_MOB_ELY_002_RiotEnforcer", "SM_MOB_ELY_006_SiegeCrawler"],
+      "assets": [
+        "SM_MOB_ELY_001_PatrolSentinel",
+        "SM_MOB_ELY_002_RiotEnforcer",
+        "SM_MOB_ELY_006_SiegeCrawler"
+      ],
       "fit_footprint": true
     },
     "Enemy.Boss": {
-      "assets": ["SM_MOB_ELY_003_OracleWarden"],
+      "assets": [
+        "SM_MOB_ELY_003_OracleWarden"
+      ],
       "fit_footprint": true
     },
     "NPC.Captain": {
-      "assets": ["NPC_000_Kael"]
+      "assets": [
+        "NPC_000_Kael"
+      ]
     },
     "NPC.Story": {
-      "assets": ["NPC_001_Sera"],
+      "assets": [
+        "NPC_001_Sera"
+      ],
       "scale": 0.95
     },
     "NPC.Courier": {
-      "assets": ["NPC_010_ScoutF", "NPC_011_ScoutM"],
+      "assets": [
+        "NPC_010_ScoutF",
+        "NPC_011_ScoutM"
+      ],
       "scale": 0.95
     },
     "NPC.Resident": {
-      "assets": ["NPC_002_Mechanic", "NPC_003_Archivist", "NPC_004_ResidentM", "NPC_005_ResidentF", "NPC_006_PatrolM", "NPC_007_PatrolF", "NPC_008_GuardM", "NPC_009_GuardF", "NPC_012_ScholarF", "NPC_013_ScholarM", "NPC_014_SalvagerF", "NPC_015_GuardianM"],
+      "assets": [
+        "NPC_002_Mechanic",
+        "NPC_003_Archivist",
+        "NPC_004_ResidentM",
+        "NPC_005_ResidentF",
+        "NPC_006_PatrolM",
+        "NPC_007_PatrolF",
+        "NPC_008_GuardM",
+        "NPC_009_GuardF",
+        "NPC_012_ScholarF",
+        "NPC_013_ScholarM",
+        "NPC_014_SalvagerF",
+        "NPC_015_GuardianM"
+      ],
       "scale": 0.95
+    },
+    "Village.Nomad.Home0": {
+      "assets": [
+        "SM_ELY_VLG_Nomad_CrewCapsule"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Nomad.Home1": {
+      "assets": [
+        "SM_ELY_VLG_Nomad_PilotDuplex"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Nomad.Home2": {
+      "assets": [
+        "SM_ELY_VLG_Nomad_FieldCabin"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Nomad.MaintenanceHangar": {
+      "assets": [
+        "SM_ELY_VLG_Nomad_MaintenanceHangar"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Nomad.FuelDepot": {
+      "assets": [
+        "SM_ELY_VLG_Nomad_FuelDepot"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Nomad.FlightOffice": {
+      "assets": [
+        "SM_ELY_VLG_Nomad_FlightOffice"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Residential.Home0": {
+      "assets": [
+        "SM_ELY_VLG_Residential_BalconyTerrace"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Residential.Home1": {
+      "assets": [
+        "SM_ELY_VLG_Residential_CourtyardHome"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Residential.Home2": {
+      "assets": [
+        "SM_ELY_VLG_Residential_SolarApartment"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Residential.WaterTower": {
+      "assets": [
+        "SM_ELY_VLG_Residential_WaterTower"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Residential.Clinic": {
+      "assets": [
+        "SM_ELY_VLG_Residential_Clinic"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Residential.CommunityHall": {
+      "assets": [
+        "SM_ELY_VLG_Residential_CommunityHall"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Garden.Home0": {
+      "assets": [
+        "SM_ELY_VLG_Garden_GabledCottage"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Garden.Home1": {
+      "assets": [
+        "SM_ELY_VLG_Garden_SiloLodge"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Garden.Home2": {
+      "assets": [
+        "SM_ELY_VLG_Garden_GrowerHouse"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Garden.Greenhouse": {
+      "assets": [
+        "SM_ELY_VLG_Garden_Greenhouse"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Garden.SeedBank": {
+      "assets": [
+        "SM_ELY_VLG_Garden_SeedBank"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Garden.IrrigationMill": {
+      "assets": [
+        "SM_ELY_VLG_Garden_IrrigationMill"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Harbor.Home0": {
+      "assets": [
+        "SM_ELY_VLG_Harbor_DockContainer"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Harbor.Home1": {
+      "assets": [
+        "SM_ELY_VLG_Harbor_StackedQuarters"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Harbor.Home2": {
+      "assets": [
+        "SM_ELY_VLG_Harbor_DockLoft"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Harbor.Warehouse": {
+      "assets": [
+        "SM_ELY_VLG_Harbor_Warehouse"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Harbor.CargoCrane": {
+      "assets": [
+        "SM_ELY_VLG_Harbor_CargoCrane"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Harbor.TradeExchange": {
+      "assets": [
+        "SM_ELY_VLG_Harbor_TradeExchange"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Spire.Home0": {
+      "assets": [
+        "SM_ELY_VLG_Spire_BunkerHome"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Spire.Home1": {
+      "assets": [
+        "SM_ELY_VLG_Spire_TechnicianLodge"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Spire.Home2": {
+      "assets": [
+        "SM_ELY_VLG_Spire_RelayQuarters"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Spire.GridControl": {
+      "assets": [
+        "SM_ELY_VLG_Spire_GridControl"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Spire.SignalArchive": {
+      "assets": [
+        "SM_ELY_VLG_Spire_SignalArchive"
+      ],
+      "fit_footprint": true
+    },
+    "Village.Spire.TrackingBeacon": {
+      "assets": [
+        "SM_ELY_VLG_Spire_TrackingBeacon"
+      ],
+      "fit_footprint": true
+    },
+    "Facility.WaterPump": {
+      "assets": [
+        "SM_ELY_VLG_Facility_WaterPump"
+      ],
+      "fit_footprint": true
+    },
+    "Facility.IrrigationBed": {
+      "assets": [
+        "SM_ELY_VLG_Facility_IrrigationBed"
+      ],
+      "fit_footprint": true
+    },
+    "Facility.CargoTerminal": {
+      "assets": [
+        "SM_ELY_VLG_Facility_CargoTerminal"
+      ],
+      "fit_footprint": true
     }
   }
 }

@@ -19,6 +19,10 @@ def constant(name):
     return int(re.search(rf"constexpr int {name} = (\d+)", RULES)[1])
 
 
+def facility_size(name):
+    return float(re.search(rf"constexpr float {name} = ([\d.]+)", RULES)[1])
+
+
 def verify(seed, extreme=None):
     rng = random.Random(seed)
     jitter = lambda: extreme if extreme is not None else rng.randrange(-2, 3)
@@ -37,26 +41,49 @@ def verify(seed, extreme=None):
     bounds = (-30, -125, spacing * 2 + 17, 24)
     x0, y0, x1, y1 = bounds
     obstacles, entrances = [], []
-    for vx, vy in centers:
+    for village, (vx, vy) in enumerate(centers):
         assert x0 <= vx - radius and vx + radius <= x1
         assert y0 <= vy - radius and vy + radius <= y1
-        for sx, sy in itertools.product(slots, repeat=2):
-            obstacles.append((vx + sx, vy + sy, 1.8, 1.6))
-            entrances.append((vx + sx, vy + sy + 1.5))
+        for row, sy in enumerate(slots):
+            for column, sx in enumerate(slots):
+                side, lane = (1 if row % 2 == 0 else -1), (1 if column % 2 == 0 else -1)
+                offsets = [(.25*side, 0), (0, .2*lane), (.35*side, 0),
+                           (0, .25*lane), (.2*side, 0)]
+                dx, dy = offsets[village]
+                style = (column + row*2 + village) % 3
+                width, depth = [2.2, 2, 2.4][style], [1.8, 2, 1.7][style]
+                home_x = vx + sx + dx
+                if 1 <= village <= 3 and abs(sx) == 3 and sy in (3, 8):
+                    home_x = vx + math.copysign(4.45, sx)
+                obstacles.append((home_x, vy + sy + dy, width, depth))
+                entrances.append((home_x, vy + sy + dy + 1.5))
         # Read the real authored scenery rows, so added buildings are included in reachability checks.
         number = r"(-?(?:\d+(?:\.\d*)?|\.\d+))f?"
         rows = re.findall(
-            r"\{PropKind::\w+,\s*\{" + number + r",\s*" + number + r"\},\s*" +
+            r"\{(\d+),\s*PropKind::\w+,\s*\{" + number + r",\s*" + number + r"\},\s*" +
             number + r",\s*" + number + r",\s*" + number +
             r',\s*"([^"]+)",\s*(true|false)\}', SOURCE)
-        assert len(rows) == 9, "Scenery parser must cover every authored village prop"
-        for sx, sy, width, depth, height, binding, solid in rows:
+        assert len(rows) == 25, "Scenery parser must cover every authored village prop"
+        assert all(sum(int(r[0]) == i for r in rows) == 5 for i in range(5))
+        for owner, sx, sy, width, depth, height, binding, solid in rows:
+            if int(owner) != village:
+                continue
             if solid == "true":
                 obstacles.append((vx + float(sx), vy + float(sy), float(width), float(depth)))
     obstacles.append((centers[0][0]-7, centers[0][1]+.5, 3, 2.5))
     obstacles.append((centers[4][0] - 2, centers[4][1] + 1.5, .8, .8))
+    # Actual quest facilities are obstacles as well as interaction targets.
+    facility_y = facility_size("FacilityCenterY")
+    facility_width = facility_size("FacilityWidth")
+    facility_depth = facility_size("FacilityDepth")
+    for vx, vy in centers[1:4]:
+        obstacles.append((vx, vy + facility_y, facility_width, facility_depth))
+        entrances.extend((vx + dx, vy + facility_y + facility_depth / 2 + .65)
+                         for dx in (0, .85))
     for vx, vy in centers[1:4]:
         obstacles.append((vx + 1.5, vy - 1.5, .55, .55))
+    obstacles.append((centers[3][0], centers[3][1] - 6, .8, .8))
+    obstacles.append((centers[2][0] + 6, (centers[1][1] + centers[2][1]) * .5, .7, .7))
     buckets = {}
     for obstacle in obstacles:
         x, y, w, d = obstacle

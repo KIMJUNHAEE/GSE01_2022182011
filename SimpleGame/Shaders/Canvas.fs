@@ -3,11 +3,22 @@
 in vec2 tex;
 in vec4 tint;
 in vec2 localPixel;
+in vec2 canvasPosition;
 flat in vec2 radii;
 flat in float shape;
 flat in float thickness;
 
 uniform sampler2D u_Image;
+uniform vec2 u_CanvasSize;
+uniform vec2 u_CanvasOrigin;
+uniform vec4 u_Haze; // rgb: backdrop color, a: strength (0 = off)
+
+vec3 ApplyHaze(vec3 rgb)
+{
+    vec2 center = u_CanvasOrigin + u_CanvasSize * 0.5;
+    float distance = length(canvasPosition - center) / (length(u_CanvasSize) * 0.5);
+    return mix(rgb, u_Haze.rgb, smoothstep(0.5, 1.0, distance) * u_Haze.a);
+}
 
 out vec4 color;
 
@@ -37,5 +48,9 @@ void main()
             coverage = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, distance);
         }
         color.a *= coverage;
+    }
+    if (u_Haze.a > 0.0)
+    {
+        color.rgb = ApplyHaze(color.rgb);
     }
 }

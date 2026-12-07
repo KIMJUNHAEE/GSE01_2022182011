@@ -1,0 +1,877 @@
+{
+  "schema_version": "1.0.0",
+  "generator": "Tools/BuildVillageArchitecture.py",
+  "license": "Original project geometry",
+  "assets": [
+    {
+      "asset_id": "SM_ELY_VLG_Nomad_CrewCapsule",
+      "mesh_name": "SM_ELY_VLG_Nomad_CrewCapsule",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Nomad_CrewCapsule.glb",
+      "vertices": 222,
+      "triangles": 370,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.6
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "노마드 착륙장 CrewCapsule"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Nomad_PilotDuplex",
+      "mesh_name": "SM_ELY_VLG_Nomad_PilotDuplex",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Nomad_PilotDuplex.glb",
+      "vertices": 200,
+      "triangles": 300,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.18
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "노마드 착륙장 PilotDuplex"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Nomad_FieldCabin",
+      "mesh_name": "SM_ELY_VLG_Nomad_FieldCabin",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Nomad_FieldCabin.glb",
+      "vertices": 150,
+      "triangles": 232,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.200000047683716
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "노마드 착륙장 FieldCabin"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Nomad_MaintenanceHangar",
+      "mesh_name": "SM_ELY_VLG_Nomad_MaintenanceHangar",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Nomad_MaintenanceHangar.glb",
+      "vertices": 110,
+      "triangles": 170,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.62,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.15
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "노마드 착륙장 MaintenanceHangar"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Nomad_FuelDepot",
+      "mesh_name": "SM_ELY_VLG_Nomad_FuelDepot",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Nomad_FuelDepot.glb",
+      "vertices": 228,
+      "triangles": 408,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.93999981880188
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "노마드 착륙장 FuelDepot"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Nomad_FlightOffice",
+      "mesh_name": "SM_ELY_VLG_Nomad_FlightOffice",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Nomad_FlightOffice.glb",
+      "vertices": 224,
+      "triangles": 352,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.8986783027648926
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "노마드 착륙장 FlightOffice"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Residential_BalconyTerrace",
+      "mesh_name": "SM_ELY_VLG_Residential_BalconyTerrace",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Residential_BalconyTerrace.glb",
+      "vertices": 216,
+      "triangles": 332,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.15
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 BalconyTerrace"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Residential_CourtyardHome",
+      "mesh_name": "SM_ELY_VLG_Residential_CourtyardHome",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Residential_CourtyardHome.glb",
+      "vertices": 164,
+      "triangles": 252,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.675,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.415
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 CourtyardHome"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Residential_SolarApartment",
+      "mesh_name": "SM_ELY_VLG_Residential_SolarApartment",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Residential_SolarApartment.glb",
+      "vertices": 216,
+      "triangles": 356,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.7899999618530273
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 SolarApartment"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Residential_WaterTower",
+      "mesh_name": "SM_ELY_VLG_Residential_WaterTower",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Residential_WaterTower.glb",
+      "vertices": 244,
+      "triangles": 420,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.9649999141693115
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 WaterTower"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Residential_Clinic",
+      "mesh_name": "SM_ELY_VLG_Residential_Clinic",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Residential_Clinic.glb",
+      "vertices": 120,
+      "triangles": 180,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.6
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 Clinic"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Residential_CommunityHall",
+      "mesh_name": "SM_ELY_VLG_Residential_CommunityHall",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Residential_CommunityHall.glb",
+      "vertices": 134,
+      "triangles": 204,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.925,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.0999999999999996
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 CommunityHall"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Garden_GabledCottage",
+      "mesh_name": "SM_ELY_VLG_Garden_GabledCottage",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Garden_GabledCottage.glb",
+      "vertices": 190,
+      "triangles": 284,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.2
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 GabledCottage"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Garden_SiloLodge",
+      "mesh_name": "SM_ELY_VLG_Garden_SiloLodge",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Garden_SiloLodge.glb",
+      "vertices": 144,
+      "triangles": 224,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.7000000476837158,
+          3.200000047683716
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 SiloLodge"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Garden_GrowerHouse",
+      "mesh_name": "SM_ELY_VLG_Garden_GrowerHouse",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Garden_GrowerHouse.glb",
+      "vertices": 290,
+      "triangles": 472,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.43999981880188
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 GrowerHouse"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Garden_Greenhouse",
+      "mesh_name": "SM_ELY_VLG_Garden_Greenhouse",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Garden_Greenhouse.glb",
+      "vertices": 302,
+      "triangles": 492,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.8964011669158936
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 Greenhouse"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Garden_SeedBank",
+      "mesh_name": "SM_ELY_VLG_Garden_SeedBank",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Garden_SeedBank.glb",
+      "vertices": 198,
+      "triangles": 328,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.0399999618530273
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 SeedBank"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Garden_IrrigationMill",
+      "mesh_name": "SM_ELY_VLG_Garden_IrrigationMill",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Garden_IrrigationMill.glb",
+      "vertices": 128,
+      "triangles": 208,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          4.675000000000001
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 IrrigationMill"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Harbor_DockContainer",
+      "mesh_name": "SM_ELY_VLG_Harbor_DockContainer",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Harbor_DockContainer.glb",
+      "vertices": 248,
+      "triangles": 372,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.2800000000000002
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 교역 마을 DockContainer"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Harbor_StackedQuarters",
+      "mesh_name": "SM_ELY_VLG_Harbor_StackedQuarters",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Harbor_StackedQuarters.glb",
+      "vertices": 216,
+      "triangles": 324,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.53
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 교역 마을 StackedQuarters"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Harbor_DockLoft",
+      "mesh_name": "SM_ELY_VLG_Harbor_DockLoft",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Harbor_DockLoft.glb",
+      "vertices": 224,
+      "triangles": 348,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.799999952316284
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 교역 마을 DockLoft"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Harbor_Warehouse",
+      "mesh_name": "SM_ELY_VLG_Harbor_Warehouse",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Harbor_Warehouse.glb",
+      "vertices": 86,
+      "triangles": 128,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.1
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 교역 마을 Warehouse"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Harbor_CargoCrane",
+      "mesh_name": "SM_ELY_VLG_Harbor_CargoCrane",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Harbor_CargoCrane.glb",
+      "vertices": 132,
+      "triangles": 204,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.4499999999999997
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 교역 마을 CargoCrane"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Harbor_TradeExchange",
+      "mesh_name": "SM_ELY_VLG_Harbor_TradeExchange",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Harbor_TradeExchange.glb",
+      "vertices": 104,
+      "triangles": 160,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.1750000000000003
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 교역 마을 TradeExchange"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Spire_BunkerHome",
+      "mesh_name": "SM_ELY_VLG_Spire_BunkerHome",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Spire_BunkerHome.glb",
+      "vertices": 126,
+      "triangles": 188,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          2.6
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "첨탑 정착지 BunkerHome"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Spire_TechnicianLodge",
+      "mesh_name": "SM_ELY_VLG_Spire_TechnicianLodge",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Spire_TechnicianLodge.glb",
+      "vertices": 144,
+      "triangles": 224,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          4.525000095367432
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "첨탑 정착지 TechnicianLodge"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Spire_RelayQuarters",
+      "mesh_name": "SM_ELY_VLG_Spire_RelayQuarters",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Spire_RelayQuarters.glb",
+      "vertices": 152,
+      "triangles": 232,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.735,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.9000000953674316
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "첨탑 정착지 RelayQuarters"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Spire_GridControl",
+      "mesh_name": "SM_ELY_VLG_Spire_GridControl",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Spire_GridControl.glb",
+      "vertices": 68,
+      "triangles": 104,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          4.299999713897705
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "첨탑 정착지 GridControl"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Spire_SignalArchive",
+      "mesh_name": "SM_ELY_VLG_Spire_SignalArchive",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Spire_SignalArchive.glb",
+      "vertices": 96,
+      "triangles": 144,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6400000000000001,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          3.85
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "첨탑 정착지 SignalArchive"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Spire_TrackingBeacon",
+      "mesh_name": "SM_ELY_VLG_Spire_TrackingBeacon",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Spire_TrackingBeacon.glb",
+      "vertices": 80,
+      "triangles": 124,
+      "bounds_blender": [
+        [
+          -1.9,
+          -1.6,
+          0.0
+        ],
+        [
+          1.9,
+          1.6,
+          4.45
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "첨탑 정착지 TrackingBeacon"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Facility_WaterPump",
+      "mesh_name": "SM_ELY_VLG_Facility_WaterPump",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Facility_WaterPump.glb",
+      "vertices": 484,
+      "triangles": 844,
+      "bounds_blender": [
+        [
+          -2.45,
+          -2.1,
+          0.0
+        ],
+        [
+          2.45,
+          2.1,
+          3.755
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "제7 주거구역 공동 급수·전력소"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Facility_IrrigationBed",
+      "mesh_name": "SM_ELY_VLG_Facility_IrrigationBed",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Facility_IrrigationBed.glb",
+      "vertices": 638,
+      "triangles": 1032,
+      "bounds_blender": [
+        [
+          -2.45,
+          -2.1,
+          0.0
+        ],
+        [
+          2.45,
+          2.1,
+          3.293327808380127
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "정원 마을 관개·수경 재배 시설"
+    },
+    {
+      "asset_id": "SM_ELY_VLG_Facility_CargoTerminal",
+      "mesh_name": "SM_ELY_VLG_Facility_CargoTerminal",
+      "file": "Meshes/ELY/Villages/SM_ELY_VLG_Facility_CargoTerminal.glb",
+      "vertices": 352,
+      "triangles": 568,
+      "bounds_blender": [
+        [
+          -2.45,
+          -2.1,
+          0.0
+        ],
+        [
+          2.45,
+          2.1,
+          3.44
+        ]
+      ],
+      "materials": [
+        "Village_VertexColor"
+      ],
+      "category": "ENV_ELY",
+      "label_ko": "흑항 화물 전송·정비 거점"
+    }
+  ],
+  "themes": [
+    {
+      "village": 0,
+      "theme": "Nomad",
+      "label": "노마드 착륙장",
+      "home_types": [
+        "CrewCapsule",
+        "PilotDuplex",
+        "FieldCabin"
+      ],
+      "landmarks": [
+        "MaintenanceHangar",
+        "FuelDepot",
+        "FlightOffice"
+      ]
+    },
+    {
+      "village": 1,
+      "theme": "Residential",
+      "label": "제7 주거구역",
+      "home_types": [
+        "BalconyTerrace",
+        "CourtyardHome",
+        "SolarApartment"
+      ],
+      "landmarks": [
+        "WaterTower",
+        "Clinic",
+        "CommunityHall"
+      ]
+    },
+    {
+      "village": 2,
+      "theme": "Garden",
+      "label": "정원 마을",
+      "home_types": [
+        "GabledCottage",
+        "SiloLodge",
+        "GrowerHouse"
+      ],
+      "landmarks": [
+        "Greenhouse",
+        "SeedBank",
+        "IrrigationMill"
+      ]
+    },
+    {
+      "village": 3,
+      "theme": "Harbor",
+      "label": "흑항 교역 마을",
+      "home_types": [
+        "DockContainer",
+        "StackedQuarters",
+        "DockLoft"
+      ],
+      "landmarks": [
+        "Warehouse",
+        "CargoCrane",
+        "TradeExchange"
+      ]
+    },
+    {
+      "village": 4,
+      "theme": "Spire",
+      "label": "첨탑 정착지",
+      "home_types": [
+        "BunkerHome",
+        "TechnicianLodge",
+        "RelayQuarters"
+      ],
+      "landmarks": [
+        "GridControl",
+        "SignalArchive",
+        "TrackingBeacon"
+      ]
+    }
+  ],
+  "rendering": "Opaque vertex colors; one mesh and one material per GLB"
+}

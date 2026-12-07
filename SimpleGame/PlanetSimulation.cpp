@@ -47,10 +47,20 @@ void GameWorld::RefreshVillageNews()
     for (int i = 0; i < PlanetRules::VillageCount; ++i)
     {
         auto& village = planet.villages[i];
-        village.safety =
-            std::clamp(safety[i] - threats[i] * 7.f + (bossDefeated ? 10.f : 0.f), 0.f, 100.f);
-        village.prosperity = prosperity[i] + (i >= 1 && i <= 3 && restored[i - 1] ? 5.f : 0.f);
-        village.freedom = std::clamp(freedom[i] + (quest >= 3 ? 20.f : 0.f), 0.f, 100.f);
+        village.safety = std::clamp(safety[i] - threats[i] * 7.f, 0.f, 100.f);
+        village.prosperity =
+            prosperity[i] +
+            (Projects::IsProjectVillage(i) && restored[Projects::OfVillage(i)] ? 5.f : 0.f) +
+            (i == 1 && planet.recovery.stage == RecoveryStage::Complete ? 12.f : 0.f);
+        if (i == 2 && planet.garden.stage == GardenStage::Complete)
+        {
+            village.prosperity += 15;
+        }
+        if (i == 3 && planet.harbor.complete)
+        {
+            village.prosperity = (std::min)(100.f, village.prosperity + 8);
+        }
+        village.freedom = std::clamp(freedom[i] + (ChapterCleared() ? 20.f : 0.f), 0.f, 100.f);
         VillageNews report;
         report.revision = ++planet.newsRevision;
         report.village = i;
@@ -138,7 +148,8 @@ bool GameWorld::ConsiderMigration(ActorId id)
         return false;
     }
     auto& resident = found->second;
-    if (resident.courier || resident.storyResident || resident.migrationCooldown > 0 ||
+    if (resident.courier || resident.storyResident || IsRecoveryParticipant(id) ||
+        IsGardenParticipant(id) || IsHarborParticipant(id) || resident.migrationCooldown > 0 ||
         resident.activity != ResidentActivity::AtHome)
     {
         return false;
@@ -221,6 +232,13 @@ void GameWorld::FinishResidentRoute(ResidentProfile& resident)
     resident.route.clear();
     resident.waypoint = 0;
     resident.moving = false;
+    if (IsRecoveryParticipant(resident.actor) || IsGardenParticipant(resident.actor) ||
+        IsHarborParticipant(resident.actor))
+    {
+        resident.activity = ResidentActivity::AtHome;
+        resident.destinationVillage = -1;
+        return;
+    }
     if (activity == ResidentActivity::Migrating)
     {
         auto destination = planet.homes.find(resident.reservedHome);
@@ -277,8 +295,92 @@ void GameWorld::FinishResidentRoute(ResidentProfile& resident)
     resident.actionTimer = 16.f + resident.actor % 20;
 }
 
+bool GameWorld::ApproachResident(ActorId id, Vec2 target, int village)
+{
+    const auto* actor = scene.Find(id);
+    auto found = planet.residents.find(id);
+    if (!actor || !actor->IsActive() || found == planet.residents.end() ||
+        !found->second.route.empty())
+    {
+        return false;
+    }
+    if (Distance(actor->Position(), target) < .2f)
+    {
+        return true;
+    }
+    BeginResidentRoute(found->second, target, ResidentActivity::Strolling, village);
+    return false;
+}
+
+bool GameWorld::FacilityReady(int index) const
+{
+    if (index < 0 || index >= Projects::Count || !CampClear(index))
+    {
+        return false;
+    }
+    switch (index)
+    {
+        case Projects::Water:
+            return planet.recovery.stage == RecoveryStage::Complete;
+        case Projects::Garden:
+            return planet.garden.stage == GardenStage::Complete;
+        default:
+            return planet.harbor.complete;
+    }
+}
+
+std::wstring GameWorld::ProjectText() const
+{
+    if (planetIndex != 0)
+    {
+        return L"문양의 메아리 · 유적 신호 조사";
+    }
+    switch (planet.selectedProject)
+    {
+        case Projects::Harbor:
+            return HarborText();
+        case Projects::Garden:
+            return GardenText();
+        default:
+            return RecoveryText();
+    }
+}
+
+std::wstring GameWorld::ProjectHint() const
+{
+    if (planetIndex != 0)
+    {
+        return L"유적 단말에 다가가 E로 조사하세요. 리브의 문양이 반응합니다.";
+    }
+    switch (planet.selectedProject)
+    {
+        case Projects::Harbor:
+            return HarborHint();
+        case Projects::Garden:
+            return GardenHint();
+        default:
+            return RecoveryHint();
+    }
+}
+
+const std::vector<std::wstring>& GameWorld::ProjectHistory() const
+{
+    switch (planet.selectedProject)
+    {
+        case Projects::Harbor:
+            return planet.harbor.history;
+        case Projects::Garden:
+            return planet.garden.history;
+        default:
+            return planet.recovery.history;
+    }
+}
+
 void GameWorld::UpdatePlanet(float dt)
 {
+    // Whole-map path searches are the costliest NPC work. Spread them out: at most two per frame,
+    // the rest retry a moment later instead of piling into one slow frame.
+    routeBudget = 2;
     planet.reportTimer -= dt;
     planet.gossipTimer -= dt;
     if (planet.reportTimer <= 0)
@@ -328,14 +430,14 @@ void GameWorld::UpdatePlanet(float dt)
             while (resident.waypoint < resident.route.size() && budget > .001f)
             {
                 Vec2 target = resident.route[resident.waypoint];
-                float distance = Distance(Project(target) - Project(actor->Position()), {});
+                float distance = Length(Project(target) - Project(actor->Position()));
                 float travel = (std::min)(budget, distance);
                 if (distance > .01f)
                 {
                     MoveActor(*actor, target, speed, travel / speed);
                 }
                 budget -= travel;
-                if (Distance(Project(target) - Project(actor->Position()), {}) < .1f)
+                if (Length(Project(target) - Project(actor->Position())) < .1f)
                 {
                     ++resident.waypoint;
                 }
@@ -346,8 +448,9 @@ void GameWorld::UpdatePlanet(float dt)
             }
             resident.moving = Distance(previous, actor->Position()) > .0001f;
             resident.stalledTime = resident.moving ? 0.f : resident.stalledTime + dt;
-            if (resident.stalledTime > 3)
+            if (resident.stalledTime > 3 && routeBudget > 0)
             {
+                --routeBudget;
                 Vec2 goal = resident.route.back();
                 auto route = FindRoute(actor->Position(), goal);
                 if (route.empty())
@@ -370,19 +473,31 @@ void GameWorld::UpdatePlanet(float dt)
             }
             continue;
         }
-        if (resident.decisionTimer <= 0)
+        if (resident.decisionTimer <= 0 && routeBudget > 0)
         {
+            --routeBudget;
             resident.decisionTimer = 15.f + resident.actor % 12;
             if (ConsiderMigration(resident.actor))
             {
                 continue;
             }
         }
+        if (IsRecoveryParticipant(resident.actor) || IsGardenParticipant(resident.actor) ||
+            IsHarborParticipant(resident.actor))
+        {
+            continue;
+        }
         resident.actionTimer -= dt;
         if (resident.actionTimer > 0)
         {
             continue;
         }
+        if (routeBudget <= 0)
+        {
+            resident.actionTimer = .1f + (resident.actor % 7) * .05f;
+            continue;
+        }
+        --routeBudget;
         resident.actionTimer = 15;
         if (resident.courier)
         {
@@ -412,8 +527,21 @@ void GameWorld::UpdatePlanet(float dt)
         }
         else
         {
-            BeginResidentRoute(resident, rooms[resident.village] + Vec2{0, 1},
-                               ResidentActivity::Strolling, resident.village);
+            Vec2 destination = rooms[resident.village] + Vec2{0, 1};
+            const bool visitingFacility =
+                (resident.village == 1 && planet.recovery.stage == RecoveryStage::Complete) ||
+                (resident.village == 2 && planet.garden.stage == GardenStage::Complete);
+            if (visitingFacility)
+            {
+                destination = rooms[resident.village] +
+                              Vec2{float(int(resident.actor % 3) - 1),
+                                   PlanetRules::FacilityCenterY + PlanetRules::FacilityFrontOffset};
+            }
+            BeginResidentRoute(resident, destination, ResidentActivity::Strolling,
+                               resident.village);
         }
     }
+    UpdateRecovery(dt);
+    UpdateGarden(dt);
+    UpdateHarbor(dt);
 }

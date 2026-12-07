@@ -9,8 +9,31 @@
 #include <stdexcept>
 #include <type_traits>
 
+// 경기천년제목 (경기도, 공공누리 제1유형). Registered for this process only, nothing is installed.
+void Canvas::LoadFonts()
+{
+    const std::wstring folder = L"Resources/Fonts/GyeonggiTitle/";
+    const std::wstring files[] = {folder + L"GyeonggiTitle-Medium.ttf",
+                                  folder + L"GyeonggiTitle-Bold.ttf"};
+    for (const auto& file : files)
+    {
+        if (AddFontResourceExW(file.c_str(), FR_PRIVATE, nullptr) > 0)
+        {
+            loadedFonts.push_back(file);
+        }
+    }
+    if (loadedFonts.size() == std::size(files))
+    {
+        // GDI sees each weight as its own family (name ID 1).
+        regularFace = L"GyeonggiTitle Medium";
+        boldFace = L"GyeonggiTitle Bold";
+    }
+}
+
 Canvas::Canvas()
 {
+    LoadFonts();
+    RenderStats::DisplayInfo().gameFont = UsingGameFont();
     static_assert(std::is_standard_layout_v<MeshVertex> && std::is_standard_layout_v<Instance>);
     static_assert(sizeof(Vec2) == 2 * sizeof(float) && sizeof(Color) == 4 * sizeof(float));
     try
@@ -20,6 +43,8 @@ Canvas::Canvas()
         glUniform1i(glGetUniformLocation(program, "u_Image"), 0);
         sizeUniform = glGetUniformLocation(program, "u_CanvasSize");
         originUniform = glGetUniformLocation(program, "u_CanvasOrigin");
+        hazeUniform = glGetUniformLocation(program, "u_Haze");
+        depthUniform = glGetUniformLocation(program, "u_Depth");
         glGenBuffers(1, &instanceBuffer);
         unsigned char pixel[] = {255, 255, 255, 255};
         glGenTextures(1, &white);
@@ -43,6 +68,33 @@ Canvas::Canvas()
 Canvas::~Canvas()
 {
     Release();
+    for (const auto& entry : fontCache)
+    {
+        DeleteObject((HFONT)entry.second);
+    }
+    if (measureDc)
+    {
+        DeleteDC((HDC)measureDc);
+    }
+    for (const auto& file : loadedFonts)
+    {
+        RemoveFontResourceExW(file.c_str(), FR_PRIVATE, nullptr);
+    }
+}
+
+void* Canvas::Font(int pixelSize, bool bold)
+{
+    const int key = pixelSize * 2 + (bold ? 1 : 0);
+    auto found = fontCache.find(key);
+    if (found != fontCache.end())
+    {
+        return found->second;
+    }
+    const int weight = bold ? (UsingGameFont() ? FW_BOLD : FW_SEMIBOLD) : FW_NORMAL;
+    HFONT font = CreateFontW(-pixelSize, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                             DEFAULT_PITCH, (bold ? boldFace : regularFace).c_str());
+    return fontCache.emplace(key, font).first->second;
 }
 
 void Canvas::Release()
@@ -114,7 +166,21 @@ void Canvas::SetView(const CanvasView& value)
 {
     Flush();
     view = value;
-    fontScale = std::clamp(std::round(view.pixelScale * 4) / 4, .5f, 4.f);
+    // Glyphs are rasterized at the exact screen scale, so one texel lands on one pixel.
+    fontScale = std::clamp(view.pixelScale, .5f, 4.f);
+}
+
+void Canvas::SetDepthTest(bool enabled, float ndcDepth)
+{
+    Flush();
+    depthTest = enabled;
+    depthValue = ndcDepth;
+}
+
+void Canvas::SetHaze(const Haze& value)
+{
+    Flush();
+    haze = value;
 }
 
 void Canvas::Fill(Color color)
@@ -144,6 +210,14 @@ void Canvas::Flush(RenderStats::FlushReason reason)
     glUseProgram(program);
     glUniform2f(sizeUniform, view.width, view.height);
     glUniform2f(originUniform, view.origin.x, view.origin.y);
+    glUniform4f(hazeUniform, haze.color.r, haze.color.g, haze.color.b, haze.strength);
+    glUniform1f(depthUniform, depthTest ? depthValue : 0.f);
+    if (depthTest)
+    {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LEQUAL);
+        glDepthMask(GL_FALSE);
+    }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, currentTexture);
     glBindVertexArray(mesh.vao);
@@ -160,6 +234,11 @@ void Canvas::Flush(RenderStats::FlushReason reason)
                            (currentTexture == white ? "white" : std::to_string(currentTexture));
     RenderStats::DrawCall(category, (int)instances.size(), reason);
 
+    if (depthTest)
+    {
+        glDepthMask(GL_TRUE);
+        glDisable(GL_DEPTH_TEST);
+    }
     glBindVertexArray(0);
     instances.clear();
 }
@@ -291,9 +370,7 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
         textCache.erase(oldest);
     }
     HDC dc = CreateCompatibleDC(nullptr);
-    HFONT font = CreateFontW(-size, 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE, FALSE,
-                             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Malgun Gothic");
+    HFONT font = (HFONT)Font(size, bold);
     HGDIOBJ oldFont = SelectObject(dc, font);
     SIZE extent = {};
     GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);
@@ -310,7 +387,6 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
     if (!bitmap || !pixels)
     {
         SelectObject(dc, oldFont);
-        DeleteObject(font);
         DeleteDC(dc);
         throw std::runtime_error("Unicode font rasterization failed");
     }
@@ -334,7 +410,6 @@ const Canvas::TextImage& Canvas::GetText(const std::wstring& text, int size, boo
     SelectObject(dc, oldBitmap);
     DeleteObject(bitmap);
     SelectObject(dc, oldFont);
-    DeleteObject(font);
     DeleteDC(dc);
     TextImage result;
     result.width = w;
@@ -357,12 +432,45 @@ float Canvas::Text(float x, float y, const std::wstring& text, int size, Color c
         return 0;
     }
     const auto& image = GetText(text, size, bold);
-    Texture(image.texture, x - 2 / fontScale, y - 1 / fontScale, image.width / fontScale,
-            image.height / fontScale, color);
+    // Snap to the pixel grid: a fractional position would resample and soften small text.
+    const float scale = view.pixelScale;
+    const float left =
+        view.origin.x + std::round((x - 2 / fontScale - view.origin.x) * scale) / scale;
+    const float top =
+        view.origin.y + std::round((y - 1 / fontScale - view.origin.y) * scale) / scale;
+    Texture(image.texture, left, top, image.width / fontScale, image.height / fontScale, color);
     return (image.width - 4) / fontScale;
 }
 
 float Canvas::Measure(const std::wstring& text, int size, bool bold)
 {
-    return (GetText(text, size, bold).width - 4) / fontScale;
+    const int pixels = (std::max)(1, int(std::round(size * fontScale)));
+    const std::wstring key = std::to_wstring(pixels) + (bold ? L"b:" : L"r:") + text;
+    auto drawn = textCache.find(key);
+    if (drawn != textCache.end())
+    {
+        return (drawn->second.width - 4) / fontScale;
+    }
+    auto measured = widthCache.find(key);
+    if (measured != widthCache.end())
+    {
+        return measured->second;
+    }
+    if (!measureDc)
+    {
+        measureDc = CreateCompatibleDC(nullptr);
+    }
+    HDC dc = (HDC)measureDc;
+    HGDIOBJ oldFont = SelectObject(dc, (HFONT)Font(pixels, bold));
+    SIZE extent = {};
+    GetTextExtentPoint32W(dc, text.c_str(), (int)text.size(), &extent);
+    SelectObject(dc, oldFont);
+    if (widthCache.size() > 8192)
+    {
+        widthCache.clear();
+    }
+    // Same formula as GetText, so measured and drawn widths always agree.
+    const float width = ((std::max)(1L, extent.cx + 4) - 4) / fontScale;
+    widthCache.emplace(key, width);
+    return width;
 }

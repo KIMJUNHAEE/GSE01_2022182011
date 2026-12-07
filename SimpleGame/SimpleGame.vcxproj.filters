@@ -28,6 +28,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Input.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="UiKit.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="StoryText.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="WorldPalette.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="WindowMetrics.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="GlfwInput.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="stdafx.h">
@@ -112,6 +115,12 @@
     <ClCompile Include="cgltf_impl.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Combat.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameCombat.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="StoryText.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameWorldDraw.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="RecoveryProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GardenProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="HarborProject.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameUI.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="PrototypeVerification.cpp"><Filter>소스 파일</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>

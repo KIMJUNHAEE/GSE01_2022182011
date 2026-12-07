@@ -12,35 +12,74 @@
         <div><p class="eyebrow">STAR DRIFTER / LOCAL OBSERVATORY</p><h1>월드 모니터</h1></div>
         <div class="connection"><span id="connection" class="badge">수신 대기</span><small id="received">게임 JSON이 도착하면 자동으로 표시됩니다.</small></div>
     </header>
+
+    <!-- Always-visible summary of what the game is doing right now. -->
+    <nav class="status" aria-label="현재 상태">
+        <div><span>화면</span><strong id="s-view">—</strong></div>
+        <div><span>진행 단계</span><strong id="s-phase">—</strong></div>
+        <div class="wide"><span>현재 목표</span><strong id="s-objective">—</strong></div>
+        <div><span>현재 지역</span><strong id="s-region">—</strong></div>
+        <div><span>FPS</span><strong id="s-fps">—</strong></div>
+    </nav>
+
     <main>
         <div id="notice" role="status" class="notice">게임을 실행하세요. 대시보드는 실제 수신 데이터만 표시합니다.</div>
-        <section class="metrics" aria-label="전체 지표">
-            <article><span>NPC / 활성</span><strong id="npc-count">—</strong><small id="npc-total">동료 + 주민, 플레이어 제외</small></article>
-            <article><span>몬스터 / 생존·활성</span><strong id="mob-count">—</strong><small id="mob-total">경비 드론 · 포탑 · 보스</small></article>
-            <article><span>FPS</span><strong id="fps">—</strong><small>최근 렌더 통계 구간 평균</small></article>
-            <article><span>Draw calls / frame</span><strong id="draw-calls">—</strong><small id="last-draw">실제 glDraw 호출 횟수</small></article>
-            <article><span>플레이어</span><strong id="level">—</strong><small id="health">체력 / 성장 상태</small></article>
-            <article><span>사건 / 최근 보관</span><strong id="event-count">—</strong><small id="events-total">게임 기록과 외부 제보 구분</small></article>
-        </section>
+
         <section class="panel">
-            <div class="section-head"><div><p class="eyebrow">SETTLEMENTS</p><h2>마을 · 지역 상황</h2></div><span id="world-meta" class="muted">연결 대기</span></div>
-            <p class="hint">성향은 디자이너 설정값입니다. 분위기는 활성 몹·보스·중계기 상태로 추정하며, 선악 판정이나 사회 시뮬레이션 결과가 아닙니다.</p>
-            <div id="villages" class="villages"><p class="empty">지역 데이터가 아직 없습니다.</p></div>
+            <div class="section-head">
+                <div><p class="eyebrow">UPDATE CHECK</p><h2>업데이트 점검</h2></div>
+                <div class="score"><span id="auto-score">자동 —</span><span id="manual-score">직접 —</span><button id="reset-manual" type="button">직접 확인 초기화</button></div>
+            </div>
+            <p class="hint">자동 점검은 게임이 보내는 값으로 판정합니다. 한 번 확인된 항목은 이번 세션 동안 유지됩니다. 데이터로 알 수 없는 화면 연출은 아래 ‘직접 확인’에서 체크하세요(브라우저에 저장).</p>
+            <h3>자동 점검</h3>
+            <div id="auto-checks" class="checks"><p class="empty">게임 데이터를 기다리는 중입니다.</p></div>
+            <h3>직접 확인</h3>
+            <div id="manual-checks" class="manual"></div>
         </section>
+
         <div class="split">
             <section class="panel">
-                <div class="section-head"><div><p class="eyebrow">LIVE MAP</p><h2>배치 현황</h2></div><span class="legend">● 플레이어　<span class="npc-dot">● NPC</span>　<span class="mob-dot">● 몹</span></span></div>
-                <svg id="world-map" viewBox="-12 -19 35 27" role="img" aria-label="지역과 액터의 실제 월드 위치"></svg>
-                <p class="hint">월드 좌표 기준 평면도 · 점에 마우스를 올리면 이름 표시 · 비활성 개체는 흐리게 표시</p>
+                <div class="section-head"><div><p class="eyebrow">CHAPTER</p><h2>챕터 진행</h2></div><span id="phase-badge" class="badge">—</span></div>
+                <div id="survival" class="survival hidden"><div class="survival-head"><span id="survival-label">도약 충전까지 생존</span><strong id="survival-time">—</strong></div><div class="bar"><i id="survival-bar"></i></div></div>
+                <div id="projects" class="projects"><p class="empty">진행 데이터가 없습니다.</p></div>
+                <dl id="player-dl"></dl>
             </section>
             <section class="panel">
-                <div class="section-head"><div><p class="eyebrow">MISSION & PERFORMANCE</p><h2>진행 · 성능</h2></div></div>
-                <p id="objective">—</p>
-                <dl id="progress"></dl>
-                <h3>FPS 수신 추이 <small>최근 최대 120개 표본</small></h3>
-                <svg id="fps-chart" viewBox="0 0 400 90" role="img" aria-label="최근 FPS 추이"></svg>
+                <div class="section-head"><div><p class="eyebrow">STORY</p><h2>스토리 · 대사</h2></div></div>
+                <div class="speech"><span class="speech-kind">무전</span><div><strong id="radio-speaker">—</strong><p id="radio-text" class="muted">재생 중인 무전이 없습니다.</p></div><small id="radio-queue"></small></div>
+                <div class="speech"><span class="speech-kind talk">대화</span><div><strong id="dialogue-speaker">—</strong><p id="dialogue-text" class="muted">열린 대화가 없습니다.</p></div></div>
+                <dl id="story-dl"></dl>
+                <h3>방문한 마을</h3>
+                <div id="visited" class="chips"></div>
             </section>
         </div>
+
+        <div class="split">
+            <section class="panel">
+                <div class="section-head"><div><p class="eyebrow">DISPLAY</p><h2>렌더링 설정</h2></div></div>
+                <dl id="display-dl"></dl>
+                <div class="grade"><span>현재 색감</span><i id="grade-swatch"></i><small id="grade-text">—</small></div>
+            </section>
+            <section class="panel">
+                <div class="section-head"><div><p class="eyebrow">PERFORMANCE</p><h2>성능</h2></div></div>
+                <div class="perf"><div><span>FPS</span><strong id="fps">—</strong></div><div><span>Draw calls / frame</span><strong id="draw-calls">—</strong><small id="last-draw"></small></div><div><span>NPC / 몬스터</span><strong id="actor-count">—</strong><small id="actor-total"></small></div></div>
+                <svg id="fps-chart" viewBox="0 0 400 90" role="img" aria-label="최근 FPS 추이"></svg>
+                <dl id="perf-dl"></dl>
+            </section>
+        </div>
+
+        <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">SETTLEMENTS</p><h2>마을 · 지역 상황</h2></div><span id="world-meta" class="muted">연결 대기</span></div>
+            <p class="hint">성향은 디자이너 설정값입니다. 분위기는 활성 몹과 중계기 상태로 추정한 값입니다.</p>
+            <div id="villages" class="villages"><p class="empty">지역 데이터가 아직 없습니다.</p></div>
+        </section>
+
+        <section class="panel">
+            <div class="section-head"><div><p class="eyebrow">LIVE MAP</p><h2>배치 현황</h2></div><span class="legend">● 플레이어　<span class="npc-dot">● NPC</span>　<span class="mob-dot">● 몹</span></span></div>
+            <svg id="world-map" viewBox="-12 -19 35 27" role="img" aria-label="지역과 액터의 실제 월드 위치"></svg>
+            <p class="hint">월드 좌표 기준 평면도 · 점에 마우스를 올리면 이름 표시 · 비활성 개체는 흐리게 표시</p>
+        </section>
+
         <section class="panel">
             <div class="section-head"><div><p class="eyebrow">ACTOR INSPECTOR</p><h2>NPC · 몬스터 상태</h2></div>
                 <div class="filters">
@@ -50,25 +89,25 @@
                 </div>
             </div>
             <div class="table-wrap"><table><thead><tr><th>이름 / ID</th><th>역할</th><th>현재 상태</th><th>지역</th><th>체력</th><th>좌표</th><th>표시 / 활성</th></tr></thead><tbody id="entities"></tbody></table></div>
-            <p class="hint">주민·동료의 체력은 현재 게임에 구현되지 않아 ‘미구현’으로 표시합니다. 상태는 현재 액터/이동/대화 데이터 기준입니다.</p>
         </section>
+
         <section class="panel">
-            <div class="section-head"><div><p class="eyebrow">INCIDENT FEED</p><h2>사건 · 소문</h2></div>
+            <div class="section-head"><div><p class="eyebrow">INCIDENT FEED</p><h2>사건 기록</h2></div>
                 <div class="filters">
                     <label>등급 <select id="severity-filter"><option value="all">전체</option><option value="danger">위험</option><option value="warning">주의</option><option value="info">정보</option></select></label>
                     <label>출처 <select id="source-filter"><option value="all">전체</option><option value="game">게임 기록</option><option value="external">외부 제보</option></select></label>
                 </div>
             </div>
             <div id="events" class="events"><p class="empty">기록된 사건이 없습니다.</p></div>
-            <p class="hint">게임 사건 최대 256개 + 현재 세션의 외부 제보 최대 128개. 적 처치는 ‘살인 소문’으로 자동 변환하지 않습니다. 브라우저를 열면 게임이 기존 규칙에 따라 일시정지될 수 있습니다.</p>
         </section>
-        <section class="panel">
-            <div class="section-head"><div><p class="eyebrow">JSON INBOX</p><h2>외부 사건 메시지 수신</h2></div><code>POST /api/events</code></div>
-            <p class="hint">실제 사건 생성/AI 제어 기능이 아닌 관측용 수신 창입니다. 모든 외부 신고는 미확인 제보로 표시되고 게임 상태를 바꾸지 않습니다.</p>
+
+        <details class="panel">
+            <summary>외부 사건 메시지 보내기 <code>POST /api/events</code></summary>
+            <p class="hint">관측용 수신 창입니다. 외부 신고는 미확인 제보로 표시되고 게임 상태를 바꾸지 않습니다.</p>
             <label class="block-label" for="event-json">현재 세션을 지정한 JSON 메시지</label>
             <textarea id="event-json" rows="10" spellcheck="false" placeholder="게임 연결 후 ‘예시 채우기’를 눌러 메시지 형식을 확인하세요."></textarea>
             <div class="actions"><button id="fill-example" type="button">예시 채우기 (전송 안 함)</button><button id="send-event" type="button" class="primary">JSON 전송</button><span id="send-result" role="status"></span></div>
-        </section>
+        </details>
         <details class="panel"><summary>마지막으로 받은 JSON 원문</summary><pre id="raw-json">수신 대기</pre></details>
     </main>
     <footer>LOOPBACK ONLY · 127.0.0.1 · JSON SNAPSHOT 2 Hz · READ-ONLY GAME TELEMETRY</footer>

@@ -33,3 +33,6 @@ debug_readpixels.txt
 # Only these architecture-checked runtime DLLs belong in source control.
 !/SimpleGame/Dependencies/GLEW/bin/Win32/glew32.dll
 !/SimpleGame/Dependencies/GLEW/bin/x64/glew32.dll
+
+# Unity import metadata copied along with assets
+SimpleGame/Resources/**/*.meta

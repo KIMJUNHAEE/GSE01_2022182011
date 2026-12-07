@@ -10,11 +10,52 @@ namespace PlanetRules
     constexpr int MinimumResidents = 24;
     constexpr int HomesPerVillage = 36;
     constexpr int VillageRadius = 17;
+    constexpr float FacilityCenterY = 5.5f;
+    constexpr float FacilityWidth = 4.9f;
+    constexpr float FacilityDepth = 4.2f;
+    constexpr float FacilityFrontOffset = FacilityDepth * .5f + .65f;
     constexpr float TravelSeconds = 30.f;
     constexpr float ReportInterval = 20.f;
     constexpr float NewsLifetime = 240.f;
     constexpr float MigrationCooldown = 120.f;
 } // namespace PlanetRules
+
+// The three restoration projects. Each one belongs to a single village, and the per-project
+// arrays (restored, relays, guard camps, selectedProject) use the project index:
+//   project 0 Water  -> village 1 (제7 주거구역)
+//   project 1 Garden -> village 2 (정원 마을)
+//   project 2 Harbor -> village 3 (흑항 교역 마을)
+namespace Projects
+{
+    constexpr int Water = 0;
+    constexpr int Garden = 1;
+    constexpr int Harbor = 2;
+    constexpr int Count = 3;
+
+    constexpr int WaterVillage = 1;
+    constexpr int GardenVillage = 2;
+    constexpr int HarborVillage = 3;
+
+    constexpr int Village(int project)
+    {
+        return project + 1;
+    }
+
+    constexpr bool IsProjectVillage(int village)
+    {
+        return village >= Village(0) && village < Village(Count);
+    }
+
+    // Only valid when IsProjectVillage(village).
+    constexpr int OfVillage(int village)
+    {
+        return village - 1;
+    }
+
+    static_assert(Village(Water) == WaterVillage && Village(Garden) == GardenVillage &&
+                      Village(Harbor) == HarborVillage,
+                  "Project and village numbering drifted apart");
+} // namespace Projects
 
 enum class NpcDisposition
 {
@@ -30,6 +71,66 @@ enum class ResidentActivity
     Returning,
     Delivering,
     Migrating
+};
+
+enum class RecoveryStage
+{
+    WaitingForRoad,
+    Delivering,
+    HandingOver,
+    CallingEngineer,
+    BriefingEngineer,
+    GoingToPump,
+    Repairing,
+    Complete
+};
+
+struct SettlementRecovery
+{
+    RecoveryStage stage = RecoveryStage::WaitingForRoad;
+    ActorId courier = InvalidActor, recipient = InvalidActor, engineer = InvalidActor;
+    ActorId pump = InvalidActor;
+    float interactionTime = 0;
+    bool playerHelped = false;
+    std::vector<std::wstring> history;
+};
+
+enum class GardenStage
+{
+    WaitingForParts,
+    Fetching,
+    PlayerCarrying,
+    Returning,
+    Installing,
+    Complete
+};
+
+struct GardenRecovery
+{
+    GardenStage stage = GardenStage::WaitingForParts;
+    ActorId courier = InvalidActor, gardener = InvalidActor;
+    ActorId parts = InvalidActor, bed = InvalidActor;
+    float workTime = 0;
+    bool deliveredByPlayer = false;
+    std::vector<std::wstring> history;
+};
+
+struct HarborRecovery
+{
+    ActorId carrier = InvalidActor, cargo = InvalidActor, terminal = InvalidActor;
+    bool collected = false, complete = false;
+    float workTime = 0;
+    std::vector<std::wstring> history;
+};
+
+enum class ChapterPhase
+{
+    Restoring,
+    Warning,
+    Survival,
+    DepartureReady,
+    Departing,
+    Ruins
 };
 
 // Only observations carried by letters or travellers enter another village's knowledge.
@@ -89,6 +190,10 @@ struct VillageRoad
 
 struct PlanetState
 {
+    SettlementRecovery recovery;
+    GardenRecovery garden;
+    HarborRecovery harbor;
+    int selectedProject = 0;
     std::array<VillageState, PlanetRules::VillageCount> villages;
     std::map<ActorId, ResidentProfile> residents;
     std::map<ActorId, NpcHome> homes;

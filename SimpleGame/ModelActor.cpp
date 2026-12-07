@@ -129,11 +129,11 @@ ModelActor::ModelActor(const ModelActor& other)
     : Actor(other), parts(other.parts), materialOverrides(other.materialOverrides),
       scale(other.scale), yaw(other.yaw), opacity(other.opacity),
       automaticLocomotion(other.automaticLocomotion), runRequested(other.runRequested),
-      minimum(other.minimum),
-      maximum(other.maximum), previous(other.previous), positioned(other.positioned),
-      locomotionMoving(other.locomotionMoving), stoppedFor(other.stoppedFor),
-      filteredSpeed(other.filteredSpeed), playbackRate(other.playbackRate), action(other.action),
-      motions(other.motions), finishAction(other.finishAction)
+      minimum(other.minimum), maximum(other.maximum), previous(other.previous),
+      positioned(other.positioned), locomotionMoving(other.locomotionMoving),
+      stoppedFor(other.stoppedFor), filteredSpeed(other.filteredSpeed),
+      playbackRate(other.playbackRate), action(other.action), motions(other.motions),
+      finishAction(other.finishAction)
 {
     std::map<const ModelInstance*, std::shared_ptr<ModelInstance>> replacements;
     for (const auto& pose : other.poses)

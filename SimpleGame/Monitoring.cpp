@@ -11,6 +11,7 @@
 #include <map>
 #include <sstream>
 #include <utility>
+#include <algorithm>
 
 namespace
 {
@@ -146,6 +147,10 @@ namespace
     {
         switch (value)
         {
+            case View::Perks:
+                return "perks";
+            case View::Shop:
+                return "shop";
             case View::Title:
                 return "title";
             case View::Explore:
@@ -342,14 +347,11 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
             ++activeMobs;
             ++mobCounts[MonitoringVillageAt(world, enemy.Position())];
         }
-        std::wstring name = enemy.kind == EnemyKind::Boss     ? L"ORACLE"
-                            : enemy.kind == EnemyKind::Sentry ? L"경비 포탑"
-                                                              : L"경비 드론";
+        std::wstring name = enemy.kind == EnemyKind::Sentry ? L"경비 포탑" : L"경비 드론";
         const char* state = enemy.windup > 0 ? "telegraphing"
                             : GameWorld::Distance(enemy.Position(), enemy.home) > .3f ? "moving"
                                                                                       : "idle";
-        Object mob =
-            Entity(world, enemy, name, enemy.kind == EnemyKind::Boss ? "boss" : "mob", state);
+        Object mob = Entity(world, enemy, name, "mob", state);
         mob.Num("health", enemy.health);
         mob.Num("maxHealth", enemy.maxHealth);
         mob.Num("camp", enemy.camp);
@@ -357,19 +359,21 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     }
     for (const auto& profile : world.monitoring.villages)
     {
+        if (world.planetIndex != 0 && profile.id != 0)
+        {
+            continue;
+        }
         Object village, bounds;
         village.Num("id", profile.id);
         village.Text("name", profile.name);
         village.Text("alignment", Alignment(profile.alignment));
         village.Text("alignmentSource", "designer_metadata");
         const int threats = mobCounts[profile.id];
-        const bool relay = profile.id >= 1 && profile.id <= 3 && world.restored[profile.id - 1];
-        const char* mood = profile.id == 4 && world.bossActive ? "crisis"
-                           : threats > 0                       ? "threatened"
-                           : relay || world.bossDefeated       ? "recovering"
-                                                               : "quiet";
+        const bool projectVillage = Projects::IsProjectVillage(profile.id);
+        const bool relay = projectVillage && world.restored[Projects::OfVillage(profile.id)];
+        const char* mood = threats > 0 ? "threatened" : relay ? "recovering" : "quiet";
         village.Text("mood", mood);
-        village.Text("moodSource", "derived_from_active_mobs_boss_and_relay");
+        village.Text("moodSource", "derived_from_active_mobs_and_relay");
         village.Num("npcCount", npcCounts[profile.id]);
         village.Num("mobCount", threats);
         int population = 0, homeCount = 0, vacant = 0, reserved = 0;
@@ -401,8 +405,7 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
             knownReports += report.revision != 0;
         }
         village.Num("knownVillages", knownReports);
-        village.Raw("relayRestored",
-                    profile.id >= 1 && profile.id <= 3 ? (relay ? "true" : "false") : "null");
+        village.Raw("relayRestored", projectVillage ? (relay ? "true" : "false") : "null");
         bool located = false;
         for (const auto& district : world.districts)
         {
@@ -470,6 +473,12 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     performance.Num("lastDrawCalls", stats.lastDrawCalls);
     performance.Raw("averageInstancesPerDraw",
                     stats.ready ? Number(stats.averageInstancesPerDraw) : "null");
+    // Where a frame's time goes: game update, draw submission, and the wait in buffer swap
+    // (which grows when the GPU is the bottleneck).
+    performance.Raw("frameMs", stats.ready ? Number(stats.averageFrameMs) : "null");
+    performance.Raw("updateMs", stats.ready ? Number(stats.averageUpdateMs) : "null");
+    performance.Raw("renderMs", stats.ready ? Number(stats.averageRenderMs) : "null");
+    performance.Raw("swapMs", stats.ready ? Number(stats.averageSwapMs) : "null");
     counts.Num("npcs", activeNpcs);
     counts.Num("npcsIncludingInactive", totalNpcs);
     counts.Num("mobs", activeMobs);
@@ -493,13 +502,123 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     position.Num("x", world.PlayerPosition().x);
     position.Num("y", world.PlayerPosition().y);
     player.Raw("position", position.Json());
-    progress.Num("quest", world.quest);
     progress.Num("restoredRelays", world.RestoredCount());
     progress.Num("memoriesFound", world.MemoryCount());
-    progress.Bool("bossActive", world.bossActive);
-    progress.Bool("bossDefeated", world.bossDefeated);
     progress.Text("objective", world.ObjectiveText());
     progress.Text("region", world.Region());
+    progress.Num("recoveryStage", (int)world.planet.recovery.stage);
+    progress.Text("recoveryObjective", world.RecoveryText());
+    progress.Bool("waterSupplyRestored", world.planet.recovery.stage == RecoveryStage::Complete);
+    progress.Bool("repairAssisted", world.planet.recovery.playerHelped);
+    progress.Num("gardenStage", (int)world.planet.garden.stage);
+    progress.Bool("gardenRestored", world.planet.garden.stage == GardenStage::Complete);
+    progress.Bool("gardenDeliveredByPlayer", world.planet.garden.deliveredByPlayer);
+    progress.Num("selectedProject", world.planet.selectedProject);
+    progress.Num("chapterPhase", (int)world.phase);
+    progress.Num("planetIndex", world.planetIndex);
+    progress.Num("survivalRemaining", world.survivalRemaining);
+    progress.Bool("harborRestored", world.planet.harbor.complete);
+    player.Num("scrap", world.stats.scrap);
+    player.Num("supplies", world.stats.supplies);
+    // Chapter progress, story systems and presentation settings (see Monitoring/README.md).
+    const auto flags = [](auto count, auto value)
+    {
+        std::string json = "[";
+        for (int i = 0; i < (int)count; ++i)
+        {
+            json += (i ? "," : "") + std::string(value(i) ? "true" : "false");
+        }
+        return json + "]";
+    };
+    const auto dialogueLine = [](const DialogueLine& line)
+    {
+        Object result;
+        result.Text("speaker", line.speaker);
+        result.Text("text", line.text);
+        return result.Json();
+    };
+    const char* phases[] = {"restoring",      "warning",   "survival",
+                            "departureReady", "departing", "ruins"};
+    Object chapter;
+    chapter.Text("phase", phases[std::clamp((int)world.phase, 0, 5)]);
+    chapter.Num("survivalRemaining", world.survivalRemaining);
+    chapter.Num("warningRemaining", world.warningRemaining);
+    chapter.Num("selectedProject", world.planet.selectedProject);
+    chapter.Num("guidedProject", world.GuidedProject());
+    chapter.Num("pendingPerks", world.PendingPerks());
+    chapter.Num("dashCooldown", world.dashCooldown);
+    chapter.Raw("perks", flags(world.stats.perks.size(),
+                               [&](int i)
+                               {
+                                   return world.stats.perks[i];
+                               }));
+    chapter.Raw("visitedVillages", flags(PlanetRules::VillageCount,
+                                         [&](int i)
+                                         {
+                                             return world.HasVisitedVillage(i);
+                                         }));
+    const std::wstring stageTexts[] = {world.RecoveryText(), world.GardenText(),
+                                       world.HarborText()};
+    const bool facilityDone[] = {world.planet.recovery.stage == RecoveryStage::Complete,
+                                 world.planet.garden.stage == GardenStage::Complete,
+                                 world.planet.harbor.complete};
+    Array projects;
+    for (int i = 0; i < Projects::Count; ++i)
+    {
+        Object project;
+        project.Num("id", i);
+        project.Text("village", world.monitoring.villages[Projects::Village(i)].name);
+        project.Text("stage", stageTexts[i]);
+        project.Bool("facilityComplete", facilityDone[i]);
+        project.Bool("ready", world.FacilityReady(i));
+        project.Bool("restored", world.restored[i]);
+        projects.Add(project);
+    }
+    chapter.Raw("projects", projects.Json());
+
+    Object story;
+    story.Raw("radio", world.radio.empty() ? "null" : dialogueLine(world.radio.front()));
+    story.Num("radioQueued", world.radio.size());
+    story.Num("radioLinesPlayed", world.radioLinesPlayed);
+    story.Raw("dialogue", world.view == View::Dialogue && !world.dialogue.empty()
+                              ? dialogueLine(world.dialogue.front())
+                              : "null");
+    story.Bool("metSera", world.MetSera());
+    story.Num("kaelConversations", world.kaelConversations);
+    story.Bool("captainNearby", world.captainNearby);
+    story.Bool("captainAtShip", world.CaptainAtShip());
+    story.Num("captainToShip", GameWorld::Distance(world.CaptainPosition(), world.ShipPosition()));
+    story.Num("survivalCallouts", world.SurvivalCalloutsPlayed());
+    story.Raw("memories", flags(world.found.size(),
+                                [&](int i)
+                                {
+                                    return world.found[i];
+                                }));
+    int numberedNames = 0;
+    for (const auto& entry : world.planet.residents)
+    {
+        const auto& name = entry.second.name;
+        numberedNames += name.find(L'-') != std::wstring::npos &&
+                         name.find_first_of(L"0123456789") != std::wstring::npos;
+    }
+    story.Num("numberedResidentNames", numberedNames);
+
+    const auto& screen = RenderStats::DisplayInfo();
+    Object display;
+    display.Num("outputWidth", screen.outputWidth);
+    display.Num("outputHeight", screen.outputHeight);
+    display.Num("sceneWidth", screen.sceneWidth);
+    display.Num("sceneHeight", screen.sceneHeight);
+    display.Num("samples", screen.samples);
+    display.Num("blurWidth", screen.blurWidth);
+    display.Num("blurHeight", screen.blurHeight);
+    display.Bool("gameFont", screen.gameFont);
+    display.Num("haze", screen.haze);
+    display.Num("exposure", screen.exposure);
+    display.Num("saturation", screen.saturation);
+    display.Raw("tint", "[" + Number(screen.tintR) + "," + Number(screen.tintG) + "," +
+                            Number(screen.tintB) + "]");
+
     root.Num("schemaVersion", 1);
     root.Text("type", "world_snapshot");
     root.Text("sessionId", world.monitoring.sessionId);
@@ -515,6 +634,9 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     root.Raw("npcs", npcs.Json());
     root.Raw("mobs", mobs.Json());
     root.Raw("events", events.Json());
+    root.Raw("chapter", chapter.Json());
+    root.Raw("story", story.Json());
+    root.Raw("display", display.Json());
     Object planet;
     planet.Num("targetWalkingSeconds", PlanetRules::TravelSeconds);
     planet.Num("lettersDelivered", world.planet.lettersDelivered);

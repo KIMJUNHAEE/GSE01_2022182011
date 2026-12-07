@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <unordered_map>
 
 struct Color
 {
@@ -23,6 +24,15 @@ struct Color
         c.a *= alpha;
         return c;
     }
+};
+
+// Atmospheric haze for world drawing: pixels toward the screen corners fade into the backdrop
+// color, so the edge of the map melts into the sky instead of ending abruptly. Off by default
+// (strength 0) for the sky and the HUD.
+struct Haze
+{
+    Color color = Color(0x1c2b4d);
+    float strength = 0;
 };
 
 // One cached quad renders every shape, in submission order, without shape-change flushes.
@@ -49,6 +59,9 @@ public:
 
     void Flush(RenderStats::FlushReason reason = RenderStats::FlushReason::EndOfFrame);
     void SetView(const CanvasView& view);
+    void SetHaze(const Haze& value);
+    // 2D shapes at a fixed depth, tested (not written) against the models' world depth.
+    void SetDepthTest(bool enabled, float ndcDepth);
     void Fill(Color color);
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
@@ -67,6 +80,18 @@ public:
     float Text(float x, float y, const std::wstring& text, int size, Color color,
                bool bold = false);
     float Measure(const std::wstring& text, int size, bool bold = false);
+
+    // One screen pixel in canvas units, for pixel-exact offsets such as text outlines.
+    float PixelSize() const
+    {
+        return 1.f / view.pixelScale;
+    }
+
+    // True when the bundled game font loaded; otherwise text falls back to Malgun Gothic.
+    bool UsingGameFont() const
+    {
+        return !loadedFonts.empty();
+    }
 
 private:
 
@@ -106,6 +131,13 @@ private:
     };
 
     std::map<std::wstring, TextImage> textCache;
+    // Measuring text must not rasterize it: word wrap measures many growing prefixes per frame
+    // (the dialogue typewriter changes them every frame). Widths come from GDI metrics only.
+    std::unordered_map<std::wstring, float> widthCache;
+    std::map<int, void*> fontCache; // HFONT per pixel size and weight, reused for every string
+    void* measureDc = nullptr;      // HDC kept for measuring
+    std::vector<std::wstring> loadedFonts;
+    std::wstring regularFace = L"Malgun Gothic", boldFace = L"Malgun Gothic";
     std::vector<CachedMesh> meshes;
     std::vector<Instance> instances;
     std::vector<QueuedGlow> queuedGlows;
@@ -113,10 +145,16 @@ private:
     GLuint program = 0, instanceBuffer = 0, white = 0, currentTexture = 0;
     GLint sizeUniform = -1, originUniform = -1;
     CanvasView view;
+    Haze haze;
+    GLint hazeUniform = -1, depthUniform = -1;
+    bool depthTest = false;
+    float depthValue = 0;
     float fontScale = 1;
     uint64_t textUse = 0;
     const CachedMesh& GetMesh();
     void Submit(GLuint texture, const Instance& instance);
     void Release();
+    void LoadFonts();
     const TextImage& GetText(const std::wstring& text, int size, bool bold);
+    void* Font(int pixelSize, bool bold);
 };

@@ -204,8 +204,16 @@ void SceneGraph::Draw(ActorRenderer& renderer) const
                          Vec2 pa = a->Position(), pb = b->Position();
                          return pa.x + pa.y < pb.x + pb.y;
                      });
+    bool started = false;
+    RenderLayer layer = RenderLayer::Terrain;
     for (const auto& actor : snapshot)
     {
+        if (!started || actor->Layer() != layer)
+        {
+            started = true;
+            layer = actor->Layer();
+            renderer.BeginLayer(layer);
+        }
         if (actor->IsVisible())
         {
             actor->Draw(renderer);

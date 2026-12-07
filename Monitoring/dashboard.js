@@ -2,34 +2,50 @@
 const $ = (id) => document.getElementById(id);
 let current = null;
 let session = null;
+// Checks confirmed once stay confirmed for the session (e.g. a radio line that already played).
+let observed = {};
+
 const labels = {
     title: "타이틀", explore: "탐사 중", dialogue: "대화 중", map: "지도", journal: "일지",
-    pause: "일시정지", ending: "엔딩", defeat: "패배", civilian: "민간 / 선량한 마을",
-    pirate: "해적 마을", neutral: "중립", unknown: "미분류", crisis: "위기", threatened: "경계",
-    recovering: "회복 중", quiet: "조용함", companion: "동료", resident: "주민", boss: "보스", mob: "몬스터",
-    following: "동행 이동", idle: "대기", talking: "대화", inactive: "비활성", telegraphing: "공격 예고",
-    moving: "이동", info: "정보", warning: "주의", danger: "위험",
+    pause: "일시정지", ending: "엔딩", defeat: "패배", perks: "특성 선택", shop: "흑항 정비소",
+    civilian: "민간 마을", pirate: "교역(해적) 마을", neutral: "중립", unknown: "미분류",
+    crisis: "위기", threatened: "경계", recovering: "회복 중", quiet: "조용함",
+    companion: "동료", resident: "주민", mob: "몬스터", following: "동행 이동", idle: "대기",
+    talking: "대화", inactive: "비활성", telegraphing: "공격 예고", moving: "이동",
+    info: "정보", warning: "주의", danger: "위험",
+    restoring: "마을 복구", survival: "180초 생존전", departureReady: "출항 대기", departing: "출항",
+    ruins: "유적 행성",
     murder_rumor: "살인 소문", theft_rumor: "절도 소문", disturbance: "소란", observation: "관측",
     world_created: "월드 생성", exploration_started: "탐사 시작", npc_dialogue: "NPC 대화",
-    relay_restored: "중계기 복구", memory_found: "기억 발견", level_up: "레벨 상승",
-    player_defeated: "플레이어 패배", enemy_defeated: "적 처치", boss_started: "보스 교전",
-    boss_defeated: "보스 격파", story_choice: "이야기 선택", courier: "편지 배달부",
+    relay_restored: "마을 최종 가동", memory_found: "기억 발견", level_up: "레벨 상승",
+    player_defeated: "플레이어 패배", enemy_defeated: "적 처치", courier: "편지 배달부",
     delivering: "편지 운반", migrating: "이주 중", strolling: "마을 산책", returning: "귀가 중",
     peaceful: "안정 지향", ambitious: "성공 지향", free_spirit: "자유 지향",
     letter_dispatched: "편지 출발", letter_delivered: "편지 도착", traveller_news: "여행자의 소식",
     migration_started: "이주 출발", migration_completed: "입주 완료", security_rumor: "치안 소문",
-    npc_route_blocked: "주민 경로 막힘"
+    npc_route_blocked: "주민 경로 막힘", settlement_recovery: "주거구역 급수", garden_recovery: "정원 복구",
+    harbor_restored: "흑항 정비소 가동", repair_assisted: "수리 도움", perk_selected: "특성 선택",
+    survival_warning: "추적 신호", survival_started: "생존전 시작", survival_completed: "생존 성공",
+    village_fast_travel: "빠른 이동"
 };
 const label = (value) => labels[value] || value;
 const fmt = (value, places = 0) => typeof value === "number" && Number.isFinite(value) ? value.toFixed(places) : "—";
+const clock = (seconds) => {
+    const s = Math.max(0, Math.ceil(seconds || 0));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+};
 const node = (tag, content, className) => {
     const result = document.createElement(tag);
     if (content !== undefined) result.textContent = content;
     if (className) result.className = className;
     return result;
 };
-const villageName = (id) => current?.snapshot?.villages.find((v) => v.id === id)?.name || "구역 밖";
 const badge = (content, kind = "") => node("span", content, "badge " + kind);
+const villageName = (id) => current?.snapshot?.villages.find((v) => v.id === id)?.name || "구역 밖";
+const fillList = (id, rows) => {
+    $(id).replaceChildren();
+    rows.forEach(([key, value, kind]) => $(id).append(node("dt", key), node("dd", value, kind || "")));
+};
 
 function setConnection(message, kind, detail) {
     $("connection").textContent = message;
@@ -37,16 +53,287 @@ function setConnection(message, kind, detail) {
     $("received").textContent = detail;
 }
 
+/* ------------------------------------------------------------------ update check */
+
+// Each automatic check returns {state: "ok" | "wait" | "fail", detail}. "sticky" checks stay ok
+// once observed, because the evidence is a moment (a line played, a phase passed).
+const AUTO_CHECKS = [
+    {key: "render-native", group: "그래픽", title: "모니터 원본 해상도 렌더링", run: (w) => {
+        const d = w.display;
+        if (!d || !d.outputWidth) return {state: "wait", detail: "렌더 정보 수신 대기"};
+        const same = d.sceneWidth === d.outputWidth && d.sceneHeight === d.outputHeight;
+        return {state: same ? "ok" : "fail", detail: `화면 ${d.outputWidth}×${d.outputHeight} · 월드 ${d.sceneWidth}×${d.sceneHeight}`};
+    }},
+    {key: "render-msaa", group: "그래픽", title: "안티앨리어싱(MSAA)", run: (w) => {
+        const d = w.display;
+        if (!d || !d.outputWidth) return {state: "wait", detail: "렌더 정보 수신 대기"};
+        return d.samples >= 2 ? {state: "ok", detail: d.samples + "x 적용"} :
+            {state: "fail", detail: "꺼짐 (--verify 실행이거나 GPU 미지원)"};
+    }},
+    {key: "render-bloom", group: "그래픽", title: "빛 번짐 버퍼가 화면 비율과 일치", run: (w) => {
+        const d = w.display;
+        if (!d || !d.blurHeight || !d.outputHeight) return {state: "wait", detail: "렌더 정보 수신 대기"};
+        const screen = d.outputWidth / d.outputHeight, blur = d.blurWidth / d.blurHeight;
+        return {state: Math.abs(screen - blur) < screen * .06 ? "ok" : "fail",
+            detail: `버퍼 ${d.blurWidth}×${d.blurHeight} (비율 ${fmt(blur, 2)} / 화면 ${fmt(screen, 2)})`};
+    }},
+    {key: "render-font", group: "그래픽", title: "게임 폰트(경기천년제목)", run: (w) =>
+        !w.display ? {state: "wait", detail: "렌더 정보 수신 대기"} :
+        w.display.gameFont ? {state: "ok", detail: "폰트 로드됨"} : {state: "fail", detail: "맑은 고딕으로 대체됨 · Resources/Fonts 확인"}},
+    {key: "render-haze", group: "그래픽", title: "원근 안개", run: (w) =>
+        w.display?.haze > 0 ? {state: "ok", detail: "강도 " + fmt(w.display.haze, 2)} : {state: "wait", detail: "월드 화면에서 확인"}},
+    {key: "render-grade", group: "그래픽", title: "진행 단계별 색감 변화", sticky: true, run: (w) => {
+        const d = w.display;
+        if (!d) return {state: "wait", detail: "렌더 정보 수신 대기"};
+        const shifted = Math.abs(d.exposure - 1) > .02 || (d.tint || []).some((t) => Math.abs(t - 1) > .03);
+        return shifted ? {state: "ok", detail: "기본 톤에서 벗어난 색감 관찰됨"} :
+            {state: "wait", detail: "생존전·출항·마을 가동 순간에 색이 바뀌는지 확인"};
+    }},
+    {key: "story-names", group: "스토리", title: "주민 이름에 번호 없음", run: (w) =>
+        !w.story ? {state: "wait", detail: "스토리 정보 수신 대기"} :
+        w.story.numberedResidentNames === 0 ? {state: "ok", detail: "번호 이름 0명"} :
+            {state: "fail", detail: "번호 이름 " + w.story.numberedResidentNames + "명"}},
+    {key: "story-radio", group: "스토리", title: "무전 재생", sticky: true, run: (w) =>
+        w.story?.radioLinesPlayed > 0 ? {state: "ok", detail: "누적 " + w.story.radioLinesPlayed + "줄"} :
+            {state: "wait", detail: "탐사를 시작하면 착륙 무전이 나와야 함"}},
+    {key: "story-arrival", group: "스토리", title: "마을 첫 도착 무전", sticky: true, run: (w) => {
+        const visited = (w.chapter?.visitedVillages || []).filter(Boolean).length;
+        return visited >= 2 ? {state: "ok", detail: "방문한 마을 " + visited + "곳"} :
+            {state: "wait", detail: "착륙장 밖 마을에 들어가 보기"};
+    }},
+    {key: "story-sera", group: "스토리", title: "세라 첫 만남 대화", sticky: true, run: (w) =>
+        w.story?.metSera ? {state: "ok", detail: "만남 완료"} : {state: "wait", detail: "주거구역 광장의 세라에게 E"}},
+    {key: "story-kael", group: "스토리", title: "카엘과 대화", sticky: true, run: (w) =>
+        w.story?.kaelConversations > 0 ? {state: "ok", detail: w.story.kaelConversations + "회 대화"} :
+            {state: "wait", detail: "카엘 곁에 멈춰 서서 E"}},
+    {key: "story-memory", group: "스토리", title: "기억의 잔향 반응 대사", sticky: true, run: (w) => {
+        const found = (w.story?.memories || []).filter(Boolean).length;
+        return found > 0 ? {state: "ok", detail: found + " / 3 발견"} : {state: "wait", detail: "마을의 기억 조각에 E"};
+    }},
+    {key: "guide-skip", group: "진행", title: "완료한 마을은 목표 안내에서 제외", run: (w) => {
+        const c = w.chapter;
+        if (!c || c.phase !== "restoring") return {state: "wait", detail: "마을 복구 단계에서 확인"};
+        const restored = c.projects.filter((p) => p.restored).length;
+        if (!restored) return {state: "wait", detail: "마을 하나를 최종 가동하면 확인"};
+        const guided = c.projects[c.guidedProject];
+        return guided && !guided.restored ? {state: "ok", detail: "안내 대상: " + guided.village} :
+            {state: "fail", detail: "완료한 마을을 가리키고 있음"};
+    }},
+    {key: "chase-kael", group: "진행", title: "생존전 동안 카엘이 노마드에서 충전", sticky: true, run: (w) => {
+        const c = w.chapter, s = w.story;
+        if (!c || !s || (c.phase !== "survival" && c.phase !== "warning")) return {state: "wait", detail: "생존전에서 확인"};
+        return s.captainAtShip && s.captainToShip < 4 ? {state: "ok", detail: "노마드까지 " + fmt(s.captainToShip, 1)} :
+            {state: "fail", detail: "카엘이 노마드에서 " + fmt(s.captainToShip, 1) + " 떨어져 있음"};
+    }},
+    {key: "chase-callouts", group: "진행", title: "생존전 진행 무전 4회", sticky: true, run: (w) => {
+        const n = w.story?.survivalCallouts || 0;
+        return n >= 4 ? {state: "ok", detail: "120·60·30·10초 모두 재생"} : {state: "wait", detail: n + " / 4 재생"};
+    }},
+    {key: "view-perks", group: "진행", title: "특성·정비소 화면 수신", sticky: true, run: (w) =>
+        w.view === "perks" || w.view === "shop" ? {state: "ok", detail: label(w.view) + " 화면 데이터 수신"} :
+            {state: "wait", detail: "레벨 2 특성 선택이나 정비소를 열면 확인"}},
+];
+
+// Presentation changes that telemetry cannot see: ticked by hand, saved in the browser.
+const MANUAL_CHECKS = [
+    ["hud", "HUD 개편", "목표·미니맵·체력·스킬이 네 모서리에 정리됨"],
+    ["aim", "총 제거 · 조준 표시", "손의 총이 사라지고 화살표·점선·사거리선이 보임"],
+    ["shadow", "부드러운 그림자", "캐릭터·건물 발밑 그림자가 바깥으로 퍼짐"],
+    ["rim", "모델 윤곽광", "캐릭터 가장자리에 청록 윤곽광"],
+    ["silhouette", "건물 뒤 리브 실루엣", "가려지면 청록 윤곽이 보임"],
+    ["text-outline", "월드 글자 테두리", "주민 이름·데미지 숫자에 어두운 테두리"],
+    ["hit", "피격 흔들림·붉은 번쩍임", "맞으면 화면이 흔들리고 가장자리가 붉어짐"],
+    ["sparks", "처치 파편", "적 처치 시 파편이 튐"],
+    ["dash", "회피 잔상", "Space 회피 경로에 청록 잔상"],
+    ["radio-ui", "무전 창", "왼쪽 아래에 초상화·이름·대사가 흐름"],
+    ["resident-lines", "주민 대사", "마을·복구 상태별로 다른 말을 함"],
+    ["ending", "엔딩 작별 인사", "세라·미라·레온의 인사와 'L' 단서"],
+];
+const MANUAL_KEY = "star-drifter-monitor-manual-checks";
+const manualState = () => {
+    try { return JSON.parse(localStorage.getItem(MANUAL_KEY)) || {}; } catch { return {}; }
+};
+
+function renderManualChecks() {
+    const state = manualState();
+    $("manual-checks").replaceChildren();
+    MANUAL_CHECKS.forEach(([key, title, hint]) => {
+        const box = node("input");
+        box.type = "checkbox";
+        box.checked = !!state[key];
+        box.addEventListener("change", () => {
+            const next = manualState();
+            next[key] = box.checked;
+            localStorage.setItem(MANUAL_KEY, JSON.stringify(next));
+            updateScores();
+        });
+        const text = node("span");
+        text.append(node("strong", title), node("small", hint));
+        const item = node("label");
+        item.append(box, text);
+        $("manual-checks").append(item);
+    });
+    updateScores();
+}
+
+let autoResult = {ok: 0, total: AUTO_CHECKS.length};
+function updateScores() {
+    const state = manualState();
+    const done = MANUAL_CHECKS.filter(([key]) => state[key]).length;
+    $("auto-score").textContent = `자동 ${autoResult.ok} / ${autoResult.total}`;
+    $("manual-score").textContent = `직접 ${done} / ${MANUAL_CHECKS.length}`;
+}
+
+function renderChecks(world) {
+    $("auto-checks").replaceChildren();
+    let ok = 0;
+    AUTO_CHECKS.forEach((check) => {
+        let result = check.run(world);
+        if (check.sticky) {
+            if (result.state === "ok") observed[check.key] = result.detail;
+            else if (observed[check.key] && result.state !== "fail") result = {state: "ok", detail: observed[check.key] + " (이번 세션에서 확인)"};
+        }
+        if (result.state === "ok") ok++;
+        const card = node("article", undefined, "check " + result.state);
+        const icon = node("span", result.state === "ok" ? "✓" : result.state === "fail" ? "!" : "…", "icon");
+        const body = node("div");
+        body.append(node("span", check.group, "group"), node("strong", check.title), node("p", result.detail));
+        card.append(icon, body);
+        $("auto-checks").append(card);
+    });
+    autoResult = {ok, total: AUTO_CHECKS.length};
+    updateScores();
+}
+
+/* ------------------------------------------------------------------ chapter / story */
+
+function renderChapter(world) {
+    const c = world.chapter;
+    if (!c) {
+        $("projects").replaceChildren(node("p", "이 게임 빌드는 챕터 정보를 보내지 않습니다.", "empty"));
+        return;
+    }
+    $("phase-badge").textContent = label(c.phase);
+    $("phase-badge").className = "badge " + (c.phase === "survival" || c.phase === "warning" ? "bad" :
+        c.phase === "departureReady" ? "ok" : "accent");
+    const chase = c.phase === "warning" || c.phase === "survival" || c.phase === "departureReady";
+    $("survival").classList.toggle("hidden", !chase);
+    $("survival").classList.toggle("done", c.phase === "departureReady");
+    if (chase) {
+        $("survival-label").textContent = c.phase === "warning" ? "추격 시작까지" :
+            c.phase === "survival" ? "도약 충전까지 생존" : "충전 완료 · 노마드 탑승 대기";
+        $("survival-time").textContent = c.phase === "warning" ? clock(c.warningRemaining) : clock(c.survivalRemaining);
+        $("survival-bar").style.width = ((1 - c.survivalRemaining / 180) * 100) + "%";
+    }
+    $("projects").replaceChildren();
+    c.projects.forEach((p, index) => {
+        const card = node("article", undefined, "project" + (index === c.guidedProject && c.phase === "restoring" ? " guided" : ""));
+        if (index === c.guidedProject && c.phase === "restoring") card.append(node("span", "◆ 안내 중", "guide"));
+        const steps = node("div", undefined, "steps");
+        steps.append(badge(p.facilityComplete ? "시설 가동" : "시설 정지", p.facilityComplete ? "ok" : ""),
+            badge(p.restored ? "최종 가동" : p.ready ? "가동 가능" : "조건 미달", p.restored ? "ok" : p.ready ? "accent" : ""));
+        card.append(node("h4", p.village), node("p", p.stage), steps);
+        $("projects").append(card);
+    });
+    const perkNames = ["관통 사격", "회피 사격", "회수 전문가"];
+    const perks = (c.perks || []).map((owned, i) => owned ? perkNames[i] : null).filter(Boolean);
+    fillList("player-dl", [
+        ["리브", "Lv." + world.player.level + " · HP " + fmt(world.player.health) + " / " + fmt(world.player.maxHealth)],
+        ["특성", perks.length ? perks.join(", ") : "없음" + (c.pendingPerks ? " (선택 대기 " + c.pendingPerks + ")" : "")],
+        ["고철 / 비상 보급", (world.player.scrap ?? "—") + " / " + (world.player.supplies ?? "—")],
+        ["무기 강화 / 회피 쿨타임", "+" + world.player.weaponTier + " / " + (c.dashCooldown > 0 ? fmt(c.dashCooldown, 1) + "초" : "준비")],
+        ["기억 / 처치", world.progress.memoriesFound + " / 3 · " + world.player.kills + "마리"],
+    ]);
+}
+
+function renderStory(world) {
+    const s = world.story;
+    if (!s) return;
+    $("radio-speaker").textContent = s.radio ? s.radio.speaker : "—";
+    $("radio-text").textContent = s.radio ? s.radio.text : "재생 중인 무전이 없습니다.";
+    $("radio-text").className = s.radio ? "" : "muted";
+    $("radio-queue").textContent = s.radioQueued > 1 ? "대기 " + (s.radioQueued - 1) + "줄" : "";
+    $("dialogue-speaker").textContent = s.dialogue ? s.dialogue.speaker : "—";
+    $("dialogue-text").textContent = s.dialogue ? s.dialogue.text : "열린 대화가 없습니다.";
+    $("dialogue-text").className = s.dialogue ? "" : "muted";
+    const memoryNames = ["항해 기록", "정원의 편지", "삭제된 명령"];
+    fillList("story-dl", [
+        ["카엘", s.captainAtShip ? "노마드에서 충전 중" : s.captainNearby ? "곁에 있음 · E로 대화 가능" : "동행 중"],
+        ["카엘과 대화", s.kaelConversations + "회"],
+        ["세라 첫 만남", s.metSera ? "완료" : "아직", s.metSera ? "ok" : ""],
+        ["무전 누적", s.radioLinesPlayed + "줄 · 생존전 무전 " + s.survivalCallouts + " / 4"],
+        ["기억의 잔향", (s.memories || []).map((f, i) => (f ? "● " : "○ ") + memoryNames[i]).join("  ")],
+        ["번호 이름 주민", s.numberedResidentNames + "명", s.numberedResidentNames ? "bad" : "ok"],
+    ]);
+    $("visited").replaceChildren();
+    (world.chapter?.visitedVillages || []).forEach((visited, id) =>
+        $("visited").append(node("span", villageName(id), "chip" + (visited ? " on" : ""))));
+}
+
+function renderDisplay(world) {
+    const d = world.display;
+    if (!d) {
+        fillList("display-dl", [["렌더 정보", "이 게임 빌드는 보내지 않습니다."]]);
+        return;
+    }
+    const native = d.sceneWidth === d.outputWidth && d.sceneHeight === d.outputHeight;
+    fillList("display-dl", [
+        ["화면 출력", d.outputWidth + " × " + d.outputHeight],
+        ["월드 렌더", d.sceneWidth + " × " + d.sceneHeight + (native ? " (원본)" : " (축소)"), native ? "ok" : "bad"],
+        ["안티앨리어싱", d.samples >= 2 ? d.samples + "x MSAA" : "꺼짐", d.samples >= 2 ? "ok" : "bad"],
+        ["빛 번짐 버퍼", d.blurWidth + " × " + d.blurHeight],
+        ["폰트", d.gameFont ? "경기천년제목" : "맑은 고딕(대체)", d.gameFont ? "ok" : "bad"],
+        ["원근 안개", d.haze > 0 ? "강도 " + fmt(d.haze, 2) : "꺼짐"],
+    ]);
+    const tint = d.tint || [1, 1, 1];
+    const channel = (t) => Math.round(Math.max(0, Math.min(1, .5 * t * d.exposure)) * 255);
+    $("grade-swatch").style.background = `rgb(${channel(tint[0])},${channel(tint[1])},${channel(tint[2])})`;
+    $("grade-text").textContent = `노출 ${fmt(d.exposure, 2)} · 채도 ${fmt(d.saturation, 2)} · 틴트 ${tint.map((t) => fmt(t, 2)).join(" / ")}`;
+}
+
+function renderPerformance(world) {
+    $("fps").textContent = fmt(world.performance.fps, 1);
+    $("draw-calls").textContent = fmt(world.performance.averageDrawCalls, 1);
+    $("last-draw").textContent = "직전 프레임 " + world.performance.lastDrawCalls + " calls";
+    $("actor-count").textContent = world.counts.npcs + " / " + world.counts.mobs;
+    $("actor-total").textContent = "비활성 포함 " + world.counts.npcsIncludingInactive + " / " + world.counts.mobsIncludingInactive;
+    const p = world.performance;
+    // Frame budget for 60 FPS is 16.7 ms. A large swap wait means the GPU is the limit;
+    // large update/render times mean the CPU is.
+    // With vsync a fast frame also waits in swap, so only judge frames that miss the budget.
+    const bottleneck = p.frameMs === undefined || p.frameMs === null ? "—" :
+        p.frameMs <= 17.5 ? "여유 있음 (60fps 유지)" :
+        p.swapMs > (p.updateMs + p.renderMs) ? "GPU 쪽 (그리기 완료 대기)" : "CPU 쪽 (게임 계산·그리기 명령)";
+    fillList("perf-dl", [
+        ["프레임 시간 (60fps = 16.7ms)", p.frameMs === undefined || p.frameMs === null ? "—" : fmt(p.frameMs, 1) + " ms",
+            p.frameMs > 17.5 ? "bad" : p.frameMs ? "ok" : ""],
+        ["게임 계산 / 그리기 명령 / GPU 대기", [p.updateMs, p.renderMs, p.swapMs].map((v) => fmt(v, 1)).join(" / ") + " ms"],
+        ["병목 추정", bottleneck],
+        ["평균 인스턴스 / 드로우콜", fmt(world.performance.averageInstancesPerDraw, 1)],
+        ["전체 액터", world.counts.actors],
+        ["탄환 / 전리품", world.counts.projectiles + " / " + world.counts.loot],
+        ["운반 중인 편지 / 누적 전달", (world.letters || []).length + "건 / " + (world.planet?.lettersDelivered ?? "—") + "건"],
+    ]);
+    const samples = current.history || [];
+    const peak = Math.max(60, ...samples.map((s) => s.fps || 0));
+    const points = samples.map((s, index) => s.fps === null ? null :
+        [(index / Math.max(samples.length - 1, 1)) * 390 + 5, 85 - s.fps / peak * 75]);
+    $("fps-chart").replaceChildren();
+    const valid = points.filter(Boolean);
+    if (valid.length) $("fps-chart").append(svgNode("polyline", {points: valid.map((p) => p.join(",")).join(" ")}));
+}
+
+/* ------------------------------------------------------------------ villages / map / actors / events */
+
 function renderVillages(world) {
     $("villages").replaceChildren();
     world.villages.forEach((v) => {
         const card = node("article", undefined, "village " + v.mood);
         card.append(node("h3", v.name), node("p", label(v.alignment) + " · 설정값", "alignment"),
-            badge(label(v.mood) + " · 추정", v.mood === "crisis" ? "danger" : v.mood === "threatened" ? "warning" : ""),
+            badge(label(v.mood), v.mood === "crisis" ? "danger" : v.mood === "threatened" ? "warning" : "ok"),
             node("p", "NPC " + v.npcCount + "　/　몹 " + v.mobCount),
-            node("p", v.residentCount === undefined ? "" : "거주민 " + v.residentCount + "명 · 집 " + v.homeCount + "채 · 빈집 " + v.vacantHomes + " · 예약 " + v.reservedHomes),
-            node("p", v.knownVillages === undefined ? "" : "소식을 아는 마을 " + v.knownVillages + " / " + world.villages.length, "muted"),
-            node("p", v.relayRestored === null ? "편지·여행자로 소식 전달" : v.relayRestored ? "중계기 복구 · 소식은 직접 운반" : "편지·여행자로 소식 전달", "muted"));
+            node("p", v.residentCount === undefined ? "" : "거주민 " + v.residentCount + "명 · 빈집 " + v.vacantHomes + " · 예약 " + v.reservedHomes),
+            node("p", v.relayRestored === null ? "복구 대상 아님" : v.relayRestored ? "최종 가동 완료" : "최종 가동 전", "muted"));
         $("villages").append(card);
     });
     const selected = $("village-filter").value;
@@ -71,7 +358,7 @@ function renderEntities() {
         const name = node("td");
         name.append(node("strong", entity.name), node("small", "#" + entity.id));
         if (entity.homeId) name.append(node("small", label(entity.disposition) + " · 집 #" + entity.homeId));
-        const health = entity.health === null || entity.health === undefined ? "미구현" :
+        const health = entity.health === null || entity.health === undefined ? "—" :
             fmt(entity.health) + " / " + fmt(entity.maxHealth);
         row.append(name, node("td", label(entity.role)), node("td", label(entity.state)),
             node("td", entity.residentVillageId === undefined ? villageName(entity.villageId) :
@@ -103,10 +390,8 @@ function renderEvents() {
     events.forEach((event) => {
         const item = node("article", undefined, "event");
         const body = node("div"), meta = node("div", undefined, "meta");
-        meta.append(badge(label(event.severity), event.severity),
-            node("strong", label(event.kind)),
-            node("span", event.source === "game" ? "게임 기록" : "외부 제보"),
-            node("span", event.confirmed ? "확인된 사건" : "미확인"),
+        meta.append(badge(label(event.severity), event.severity), node("strong", label(event.kind)),
+            node("span", event.source === "game" ? "게임 기록" : "외부 제보 · 미확인"),
             node("span", villageName(event.villageId)));
         body.append(meta, node("p", event.message));
         item.append(node("span", fmt(event.gameTime, 1) + " s", "time"), body);
@@ -132,80 +417,49 @@ function renderMap(world) {
         const height = Math.max(...bounds.map((b) => b.y1)) - y + 1;
         map.setAttribute("viewBox", [x, y, width, height].join(" "));
     }
-    world.villages.forEach((v) => {
-        if (!v.bounds) return;
-        const b = v.bounds;
-        map.append(svgNode("rect", {x: b.x0, y: b.y0, width: b.x1-b.x0, height: b.y1-b.y0, rx: .2}));
-        const text = svgNode("text", {x: b.x0 + .3, y: b.y0 + .7});
-        text.textContent = v.name;
-        const extent = Math.max(...bounds.map((area) => area.x1 - area.x0), 10);
-        text.style.fontSize = String(extent * .09) + "px";
-        map.append(text);
-    });
+    const extent = bounds.length ? Math.max(...bounds.map((area) => area.x1 - area.x0), 10) : 10;
     (world.roads || []).forEach((road) => {
         const a = world.villages.find((v) => v.id === road.from)?.bounds;
         const b = world.villages.find((v) => v.id === road.to)?.bounds;
         if (!a || !b) return;
         const x1 = (a.x0 + a.x1) / 2, y1 = (a.y0 + a.y1) / 2;
         const x2 = (b.x0 + b.x1) / 2, y2 = (b.y0 + b.y1) / 2;
-        const line = svgNode("polyline", {points: `${x1},${y1} ${x2},${y1} ${x2},${y2}`,
-            fill: "none", stroke: "#738d86", "stroke-width": .7});
-        const title = svgNode("title", {});
-        title.textContent = "기본 도보 " + fmt(road.walkingSeconds, 1) + "초";
-        line.append(title);
-        map.prepend(line);
+        map.append(svgNode("polyline", {points: `${x1},${y1} ${x2},${y1} ${x2},${y2}`,
+            fill: "none", stroke: "#4c5a66", "stroke-width": .7}));
     });
-    (world.homes || []).forEach((home) => {
-        const rect = svgNode("rect", {x: home.position.x - .7, y: home.position.y - .7,
-            width: 1.4, height: 1.4});
-        rect.style.fill = home.occupantId === "0" ? "#776b47" : "#4d766e";
-        const title = svgNode("title", {});
-        title.textContent = "집 #" + home.id + " · 주민 #" + home.occupantId + " · 예약 #" + home.reservedBy;
-        rect.append(title);
-        map.append(rect);
+    world.villages.forEach((v) => {
+        if (!v.bounds) return;
+        const b = v.bounds;
+        map.append(svgNode("rect", {x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0, rx: .2}));
+        const text = svgNode("text", {x: b.x0 + .3, y: b.y0 + .7});
+        text.textContent = v.name;
+        text.style.fontSize = String(extent * .09) + "px";
+        map.append(text);
     });
+    const mapWidth = bounds.length ? Math.max(...bounds.map((b) => b.x1)) - Math.min(...bounds.map((b) => b.x0)) : 30;
     function point(entity, kind, radius) {
-        const mapWidth = bounds.length ? Math.max(...bounds.map((b) => b.x1)) - Math.min(...bounds.map((b) => b.x0)) : 30;
-        const dot = svgNode("circle", {cx: entity.position.x, cy: entity.position.y, r: radius,
-            class: kind + (entity.active ? "" : " inactive")});
-        dot.setAttribute("r", String(radius * Math.max(1, mapWidth / 45)));
+        const dot = svgNode("circle", {cx: entity.position.x, cy: entity.position.y,
+            r: radius * Math.max(1, mapWidth / 45), class: kind + (entity.active ? "" : " inactive")});
         const title = svgNode("title", {});
-        title.textContent = (entity.name || "플레이어") + (entity.state ? " / " + label(entity.state) : "");
+        title.textContent = (entity.name || "리브") + (entity.state ? " / " + label(entity.state) : "");
         dot.append(title);
         map.append(dot);
     }
     world.mobs.forEach((entity) => point(entity, "mob", .17));
     world.npcs.forEach((entity) => point(entity, "npc", .22));
-    point(world.player, "player", .28);
+    point(world.player, "player", .3);
 }
 
-function renderProgress(world) {
-    $("objective").textContent = world.progress.objective;
-    const values = [
-        ["게임 화면", label(world.view)], ["현재 지역", world.progress.region],
-        ["중계기 / 기억", world.progress.restoredRelays + " / 3 · " + world.progress.memoriesFound + " / 3"],
-        ["보스", world.progress.bossDefeated ? "격파" : world.progress.bossActive ? "교전 중" : "대기"],
-        ["전체 액터", world.counts.actors], ["탄환 / 전리품", world.counts.projectiles + " / " + world.counts.loot],
-        ["구역 밖 NPC / 몹", world.counts.unassignedNpcs + " / " + world.counts.unassignedMobs],
-        ["처치 / 습득", world.player.kills + " / " + world.player.itemsCollected],
-        ["무기 강화", "+" + world.player.weaponTier], ["평균 인스턴스 / 드로우콜", fmt(world.performance.averageInstancesPerDraw, 1)],
-        ["주인공 애니메이션", world.player.spriteFrame === undefined ? "미지원" :
-            (world.player.spriteMoving ? "걷기 " : "대기 ") + world.player.spriteFrame + " / " + world.player.spriteWalkFrames]
-    ];
-    if (world.planet) values.push(
-        ["총 거주민 / 집", world.planet.residents + "명 / " + world.planet.homes + "채"],
-        ["운반 중인 편지", (world.letters || []).length + "건"],
-        ["누적 편지 전달 / 이주", world.planet.lettersDelivered + "건 / " + world.planet.migrationsCompleted + "명"],
-        ["마을 간 기본 도보", "약 " + world.planet.targetWalkingSeconds + "초 (중심 간)"]);
-    $("progress").replaceChildren();
-    values.forEach(([key, value]) => $("progress").append(node("dt", key), node("dd", value)));
-    const samples = current.history || [];
-    const peak = Math.max(60, ...samples.map((s) => s.fps || 0));
-    const points = samples.map((s, index) => s.fps === null ? null :
-        [(index / Math.max(samples.length - 1, 1)) * 390 + 5, 85 - s.fps / peak * 75]);
-    $("fps-chart").replaceChildren();
-    const valid = points.filter(Boolean);
-    if (valid.length) $("fps-chart").append(svgNode("polyline", {points: valid.map((p) => p.join(",")).join(" ")}));
+/* ------------------------------------------------------------------ main render loop */
+
+function renderStatus(world) {
+    $("s-view").textContent = label(world.view);
+    const c = world.chapter;
+    $("s-phase").textContent = !c ? "—" : c.phase === "survival" ? "생존전 " + clock(c.survivalRemaining) :
+        c.phase === "restoring" ? "마을 복구 " + world.progress.restoredRelays + " / 3" : label(c.phase);
+    $("s-objective").textContent = world.progress.objective;
+    $("s-region").textContent = world.progress.region;
+    $("s-fps").textContent = fmt(world.performance.fps, 0);
 }
 
 function render(data) {
@@ -213,11 +467,8 @@ function render(data) {
     const world = data.snapshot;
     if (!world) {
         session = null;
-        ["npc-count", "mob-count", "fps", "draw-calls", "level", "event-count"].forEach((id) => $(id).textContent = "—");
-        ["npc-total", "mob-total", "last-draw", "health", "events-total", "world-meta", "objective"].forEach((id) => $(id).textContent = "수신 대기");
-        ["world-map", "fps-chart", "progress", "entities"].forEach((id) => $(id).replaceChildren());
-        $("villages").replaceChildren(node("p", "지역 데이터가 아직 없습니다.", "empty"));
-        $("events").replaceChildren(node("p", "기록된 사건이 없습니다.", "empty"));
+        ["s-view", "s-phase", "s-objective", "s-region", "s-fps", "fps", "draw-calls", "actor-count"].forEach((id) => $(id).textContent = "—");
+        $("auto-checks").replaceChildren(node("p", "게임 데이터를 기다리는 중입니다.", "empty"));
         $("raw-json").textContent = JSON.stringify(data, null, 2);
         $("notice").className = "notice";
         setConnection("수신 대기", "", "수신 서버 연결됨 · 게임을 실행하세요.");
@@ -226,31 +477,25 @@ function render(data) {
     }
     if (session !== world.sessionId) {
         session = world.sessionId;
+        observed = {};
         $("send-result").textContent = "새 세션입니다. 외부 사건 전송 전 sessionId를 확인하세요.";
     }
     setConnection(data.stale ? "게임 수신 끊김" : "실시간 수신", data.stale ? "stale" : "live",
         "최근 수신 " + new Date(data.receivedAt).toLocaleTimeString("ko-KR") + " · " + fmt(data.ageSeconds, 1) + "초 전");
     $("notice").className = data.stale ? "notice stale" : "notice";
-    $("notice").textContent = data.stale ? "3초 이상 새 메시지가 없습니다. 아래는 마지막 수신 상태이며 현재 상태가 아닐 수 있습니다." :
-        "게임: " + label(world.view) + " · 게임 시간 " + fmt(world.gameTime, 1) + "s · JSON #" + world.sequence +
-        (world.view === "explore" ? "" : " · 화면 전환/일시정지 중에도 연결 상태는 갱신됩니다.");
-    $("npc-count").textContent = world.counts.npcs;
-    $("npc-total").textContent = "비활성 포함 " + world.counts.npcsIncludingInactive + "명";
-    $("mob-count").textContent = world.counts.mobs;
-    $("mob-total").textContent = "비활성 포함 " + world.counts.mobsIncludingInactive + "개체";
-    $("fps").textContent = fmt(world.performance.fps, 1);
-    $("draw-calls").textContent = fmt(world.performance.averageDrawCalls, 1);
-    $("last-draw").textContent = "직전 프레임 " + world.performance.lastDrawCalls + " calls";
-    $("level").textContent = "Lv." + world.player.level;
-    $("health").textContent = "HP " + fmt(world.player.health) + " / " + fmt(world.player.maxHealth);
-    $("event-count").textContent = allEvents().length;
-    $("events-total").textContent = "게임 누적 " + world.eventsTotal + "건 · 외부 " + data.externalEvents.length + "건";
-    $("world-meta").textContent = "SEED " + world.mapSeed + " · " + world.villages.length + "개 구역";
+    $("notice").textContent = data.stale ? "3초 이상 새 메시지가 없습니다. 아래는 마지막 수신 상태입니다." :
+        "게임 시간 " + fmt(world.gameTime, 1) + "s · SEED " + world.mapSeed + " · JSON #" + world.sequence;
+    $("world-meta").textContent = world.villages.length + "개 구역 · 거주민 " + (world.planet?.residents ?? "—") + "명";
+    renderStatus(world);
+    renderChecks(world);
+    renderChapter(world);
+    renderStory(world);
+    renderDisplay(world);
+    renderPerformance(world);
     renderVillages(world);
     renderEntities();
     renderEvents();
     renderMap(world);
-    renderProgress(world);
     $("raw-json").textContent = JSON.stringify(data, null, 2);
 }
 
@@ -270,6 +515,10 @@ async function poll() {
 
 ["search", "entity-kind", "village-filter"].forEach((id) => $(id).addEventListener("input", renderEntities));
 ["severity-filter", "source-filter"].forEach((id) => $(id).addEventListener("change", renderEvents));
+$("reset-manual").addEventListener("click", () => {
+    localStorage.removeItem(MANUAL_KEY);
+    renderManualChecks();
+});
 $("fill-example").addEventListener("click", () => {
     if (!current?.snapshot) {
         $("send-result").textContent = "게임 JSON을 먼저 수신해야 합니다.";
@@ -277,9 +526,9 @@ $("fill-example").addEventListener("click", () => {
     }
     $("event-json").value = JSON.stringify({
         schemaVersion: 1, type: "world_event", sessionId: current.snapshot.sessionId,
-        kind: "murder_rumor", severity: "warning",
+        kind: "observation", severity: "info",
         villageId: current.snapshot.villages[0]?.id ?? -1,
-        message: "[수동 테스트] 살인 소문 신고 예시 — 확인되지 않은 제보"
+        message: "[수동 테스트] 관측 메모 예시 · 확인되지 않은 제보"
     }, null, 2);
     $("send-result").textContent = "예시를 채웠습니다. 아직 전송하지 않았습니다.";
 });
@@ -298,4 +547,5 @@ $("send-event").addEventListener("click", async () => {
         $("send-event").disabled = false;
     }
 });
+renderManualChecks();
 poll();

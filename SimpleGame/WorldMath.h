@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 
 struct Vec2
 {
@@ -18,4 +19,14 @@ inline Vec2 operator-(Vec2 a, Vec2 b)
 inline Vec2 operator*(Vec2 a, float scale)
 {
     return {a.x * scale, a.y * scale};
+}
+
+inline float Length(Vec2 v)
+{
+    return std::sqrt(v.x * v.x + v.y * v.y);
+}
+
+inline float Clamp(float x, float lo, float hi)
+{
+    return x < lo ? lo : (x > hi ? hi : x);
 }

@@ -14,10 +14,12 @@ layout(location = 11) in vec2 i_Radii;
 
 uniform vec2 u_CanvasSize;
 uniform vec2 u_CanvasOrigin;
+uniform float u_Depth; // used only while Canvas depth testing is on
 
 out vec2 tex;
 out vec4 tint;
 out vec2 localPixel;
+out vec2 canvasPosition;
 flat out vec2 radii;
 flat out float shape;
 flat out float thickness;
@@ -33,9 +35,10 @@ void main()
     radii = i_Radii;
     shape = i_Shape;
     thickness = i_Thickness;
+    canvasPosition = position;
     position -= u_CanvasOrigin;
     gl_Position = vec4(position.x * 2.0 / u_CanvasSize.x - 1.0,
-                       1.0 - position.y * 2.0 / u_CanvasSize.y, 0.0, 1.0);
+                       1.0 - position.y * 2.0 / u_CanvasSize.y, u_Depth, 1.0);
     tex = mix(i_UVRect.xy, i_UVRect.zw, a_Position);
     tint = i_Color;
 }

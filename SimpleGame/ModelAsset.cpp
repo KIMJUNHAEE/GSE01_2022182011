@@ -83,8 +83,7 @@ namespace
                 "Expected an embedded GLB texture");
         const auto& image = *texture.image;
         const auto& buffer = *image.buffer_view;
-        Require(buffer.size > 0 && buffer.size <= 64 * 1024 * 1024,
-                "Invalid model texture size");
+        Require(buffer.size > 0 && buffer.size <= 64 * 1024 * 1024, "Invalid model texture size");
         const int wrapS = texture.sampler ? texture.sampler->wrap_s : cgltf_wrap_mode_repeat;
         const int wrapT = texture.sampler ? texture.sampler->wrap_t : cgltf_wrap_mode_repeat;
         const auto key = std::make_tuple(size_t(texture.image - data.images), wrapS, wrapT);
@@ -272,7 +271,8 @@ std::shared_ptr<const ModelAsset> ModelAsset::LoadGlb(const std::filesystem::pat
             const auto& base = source.pbr_metallic_roughness.base_color_texture;
             material.baseTexture = ImportTexture(base, data, *asset, textures);
             material.baseUv = base.texcoord;
-            material.emissiveTexture = ImportTexture(source.emissive_texture, data, *asset, textures);
+            material.emissiveTexture =
+                ImportTexture(source.emissive_texture, data, *asset, textures);
             material.emissiveUv = source.emissive_texture.texcoord;
             asset->materials.push_back(material);
         }

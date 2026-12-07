@@ -40,12 +40,26 @@ public:
     int SceneWidth() const;
     int SceneHeight() const;
 
+    // Multisample anti-aliasing for the world scene (0 or 1 = off). Clamped to what the GPU
+    // supports and applied at the next BeginSceneCapture(). Pixel-exact verification keeps it off,
+    // because a multisampled scene cannot be read back directly.
+    void SetSceneSamples(int samples);
+    int SceneSamples() const;
+
     // Post-processing: redirects DrawSolidRect/DrawSprite calls into an offscreen
     // scene texture instead of the screen. Call this, do the frame's normal world
     // drawing, then call EndSceneCaptureAndComposite() to blur+composite that
     // texture (bloom/glow + blurred, darkened vignette) onto the real screen.
     // Anything drawn AFTER EndSceneCaptureAndComposite() (e.g. HUD text) goes
     // straight to the screen, unaffected by the blur.
+    // Final color treatment applied in the composite pass (filmic tone curve + grade).
+    struct ColorGrade
+    {
+        float exposure = 1, saturation = 1;
+        float tintR = 1, tintG = 1, tintB = 1;
+    };
+
+    void SetColorGrade(const ColorGrade& grade);
     void BeginSceneCapture();
     void EndSceneCaptureAndComposite(float bloomIntensity = 0.45f, float vignetteStrength = 0.55f,
                                      float vignetteBlur = 0.55f);
@@ -61,6 +75,10 @@ private:
     void CreateFullscreenQuad();
     void CreateFramebuffers();
     void ResizeSceneTarget();
+    void ResizeMultisampleTarget(int width, int height);
+    void ReleaseMultisampleTarget();
+    void ResolveScene();
+    void ResizeBlurTargets(int sceneWidth, int sceneHeight);
     GLuint CreateRenderTexture(int width, int height);
     void DrawFullscreenQuad(GLuint shader);
 
@@ -87,9 +105,14 @@ private:
     GLuint m_SceneColorTex = 0;
     GLuint m_SceneDepth = 0;
     int m_SceneWidth = 0, m_SceneHeight = 0;
+    GLuint m_MsaaFBO = 0, m_MsaaColor = 0, m_MsaaDepth = 0;
+    int m_RequestedSamples = 0, m_SceneSamples = 0;
+    ColorGrade m_Grade;
     GLint m_MaxTextureSize = 0;
 
-    static const int BLUR_TEX_SIZE = 128;
+    // Blur targets follow the screen's aspect ratio, so bloom stays round on 16:9/ultrawide.
+    static const int BLUR_WIDTH = 320;
+    int m_BlurWidth = BLUR_WIDTH, m_BlurHeight = 200;
     GLuint m_BlurFBO[2] = {0, 0};
     GLuint m_BlurTex[2] = {0, 0};
     int m_OutputX = 1440, m_OutputY = 900;

@@ -26,6 +26,20 @@ namespace RenderStats
 
     Snapshot Latest();
 
+    // Presentation settings reported to the monitor: resolution, anti-aliasing, bloom buffer,
+    // font and color grade. Written by Renderer/Canvas/Game on the render thread, read by the
+    // snapshot builder on the same thread.
+    struct Display
+    {
+        int outputWidth = 0, outputHeight = 0, sceneWidth = 0, sceneHeight = 0;
+        int samples = 0, blurWidth = 0, blurHeight = 0;
+        bool gameFont = false;
+        float haze = 0;
+        float exposure = 1, saturation = 1, tintR = 1, tintG = 1, tintB = 1;
+    };
+
+    Display& DisplayInfo();
+
     enum class FlushReason
     {
         MeshKindChanged, // this draw's shape (Quad/Disc/Triangle/...) differs from the previous one

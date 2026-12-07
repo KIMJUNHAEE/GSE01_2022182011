@@ -26,6 +26,7 @@ Renderer::~Renderer()
     glDeleteFramebuffers(2, m_BlurFBO);
     glDeleteTextures(1, &m_SceneColorTex);
     glDeleteRenderbuffers(1, &m_SceneDepth);
+    ReleaseMultisampleTarget();
     glDeleteTextures(2, m_BlurTex);
     if (!m_LoadedTextures.empty())
     {
@@ -122,7 +123,8 @@ GLuint Renderer::CreateRenderTexture(int width, int height)
     GLuint tex;
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    // Sized format: the MSAA resolve blit requires the same format on both ends.
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -156,7 +158,7 @@ void Renderer::CreateFramebuffers()
     // doesn't need full resolution and this keeps it cheap).
     for (int i = 0; i < 2; i++)
     {
-        m_BlurTex[i] = CreateRenderTexture(BLUR_TEX_SIZE, BLUR_TEX_SIZE);
+        m_BlurTex[i] = CreateRenderTexture(m_BlurWidth, m_BlurHeight);
         glGenFramebuffers(1, &m_BlurFBO[i]);
         glBindFramebuffer(GL_FRAMEBUFFER, m_BlurFBO[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_BlurTex[i],
@@ -198,8 +200,102 @@ void Renderer::DrawFullscreenQuad(GLuint shader)
 void Renderer::BeginSceneCapture()
 {
     ResizeSceneTarget();
-    glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_SceneSamples > 1 ? m_MsaaFBO : m_SceneFBO);
     glViewport(0, 0, m_SceneWidth, m_SceneHeight);
+}
+
+void Renderer::SetColorGrade(const ColorGrade& grade)
+{
+    m_Grade = grade;
+}
+
+void Renderer::SetSceneSamples(int samples)
+{
+    GLint maximum = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &maximum);
+    m_RequestedSamples = samples > 1 ? (std::min)(samples, (int)maximum) : 0;
+}
+
+int Renderer::SceneSamples() const
+{
+    return m_SceneSamples;
+}
+
+void Renderer::ReleaseMultisampleTarget()
+{
+    glDeleteFramebuffers(1, &m_MsaaFBO);
+    glDeleteRenderbuffers(1, &m_MsaaColor);
+    glDeleteRenderbuffers(1, &m_MsaaDepth);
+    m_MsaaFBO = m_MsaaColor = m_MsaaDepth = 0;
+    m_SceneSamples = 0;
+}
+
+void Renderer::ResizeMultisampleTarget(int width, int height)
+{
+    if (m_RequestedSamples <= 1)
+    {
+        ReleaseMultisampleTarget();
+        return;
+    }
+    if (!m_MsaaFBO)
+    {
+        glGenFramebuffers(1, &m_MsaaFBO);
+        glGenRenderbuffers(1, &m_MsaaColor);
+        glGenRenderbuffers(1, &m_MsaaDepth);
+    }
+    glBindRenderbuffer(GL_RENDERBUFFER, m_MsaaColor);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_RequestedSamples, GL_RGBA8, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_MsaaDepth);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_RequestedSamples, GL_DEPTH_COMPONENT24,
+                                     width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_MsaaFBO);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_MsaaColor);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, m_MsaaDepth);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    {
+        // Anti-aliasing is optional: fall back to the single-sample scene instead of failing.
+        std::cout << "[Display] multisample scene unavailable, anti-aliasing off\n";
+        ReleaseMultisampleTarget();
+        m_RequestedSamples = 0;
+    }
+    else
+    {
+        m_SceneSamples = m_RequestedSamples;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Renderer::ResizeBlurTargets(int sceneWidth, int sceneHeight)
+{
+    const int height =
+        std::clamp(int(std::round(BLUR_WIDTH * double(sceneHeight) / sceneWidth)), 32, 1024);
+    if (height == m_BlurHeight)
+    {
+        return;
+    }
+    m_BlurWidth = BLUR_WIDTH;
+    m_BlurHeight = height;
+    for (GLuint texture : m_BlurTex)
+    {
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_BlurWidth, m_BlurHeight, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void Renderer::ResolveScene()
+{
+    if (m_SceneSamples <= 1)
+    {
+        return;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_MsaaFBO);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_SceneFBO);
+    glBlitFramebuffer(0, 0, m_SceneWidth, m_SceneHeight, 0, 0, m_SceneWidth, m_SceneHeight,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 CanvasView Renderer::View() const
@@ -219,20 +315,25 @@ int Renderer::SceneHeight() const
 
 void Renderer::ResizeSceneTarget()
 {
-    // Keep the monitor's aspect ratio, with a bounded 1440p scene budget on 4K/ultrawide.
-    // HUD rendering still uses the native framebuffer. Resize only at a frame boundary.
-    const double scale =
-        (std::min)({1.0, 2560.0 / m_OutputX, 1440.0 / m_OutputY,
-                    double(m_MaxTextureSize) / m_OutputX, double(m_MaxTextureSize) / m_OutputY});
+    // Render the world at the monitor's native resolution, so 1440p and 4K stay sharp. Only the
+    // GPU's texture size limit can shrink it. Resize only at a frame boundary.
+    const double scale = (std::min)({1.0, double(m_MaxTextureSize) / m_OutputX,
+                                     double(m_MaxTextureSize) / m_OutputY});
     const int width = (std::max)(1, int(std::round(m_OutputX * scale)));
     const int height = (std::max)(1, int(std::round(m_OutputY * scale)));
-    if (width == m_SceneWidth && height == m_SceneHeight)
+    const bool sameSize = width == m_SceneWidth && height == m_SceneHeight;
+    if (sameSize && m_RequestedSamples == m_SceneSamples)
     {
+        return;
+    }
+    if (sameSize)
+    {
+        ResizeMultisampleTarget(width, height);
         return;
     }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_SceneColorTex);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glBindRenderbuffer(GL_RENDERBUFFER, m_SceneDepth);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
     glBindRenderbuffer(GL_RENDERBUFFER, 0);
@@ -243,13 +344,29 @@ void Renderer::ResizeSceneTarget()
     }
     m_SceneWidth = width;
     m_SceneHeight = height;
+    ResizeMultisampleTarget(width, height);
+    ResizeBlurTargets(width, height);
     std::cout << "[Display] output " << m_OutputX << 'x' << m_OutputY << " / scene " << width << 'x'
-              << height << " / HUD native / adaptive aspect\n";
+              << height << " / MSAA " << m_SceneSamples << "x / HUD native / adaptive aspect\n";
 }
 
 void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteStrength,
                                            float vignetteBlur)
 {
+    auto& display = RenderStats::DisplayInfo();
+    display.outputWidth = m_OutputX;
+    display.outputHeight = m_OutputY;
+    display.sceneWidth = m_SceneWidth;
+    display.sceneHeight = m_SceneHeight;
+    display.samples = m_SceneSamples;
+    display.blurWidth = m_BlurWidth;
+    display.blurHeight = m_BlurHeight;
+    display.exposure = m_Grade.exposure;
+    display.saturation = m_Grade.saturation;
+    display.tintR = m_Grade.tintR;
+    display.tintG = m_Grade.tintG;
+    display.tintB = m_Grade.tintB;
+    ResolveScene();
     glDisable(GL_BLEND);
     // Separable Gaussian blur of the captured scene, ping-ponged a few times
     // between two small offscreen targets for a soft, wide result. The final
@@ -261,7 +378,7 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
     glActiveTexture(GL_TEXTURE0);
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_BlurFBO[0]);
-    glViewport(0, 0, BLUR_TEX_SIZE, BLUR_TEX_SIZE);
+    glViewport(0, 0, m_BlurWidth, m_BlurHeight);
     glBindTexture(GL_TEXTURE_2D, m_SceneColorTex);
     glUniform2f(glGetUniformLocation(m_BlurShader, "u_TexelSize"), 1.f / m_SceneWidth,
                 1.f / m_SceneHeight);
@@ -270,9 +387,12 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
 
     GLuint texelUniform = glGetUniformLocation(m_BlurShader, "u_TexelSize");
     GLuint dirUniform = glGetUniformLocation(m_BlurShader, "u_Direction");
-    glUniform2f(texelUniform, 1.f / BLUR_TEX_SIZE, 1.f / BLUR_TEX_SIZE);
+    // Wider taps over more passes give the same soft radius as before, but at a higher
+    // resolution: no blocky, flickering glow on large screens.
+    const float spread = 2.f;
+    glUniform2f(texelUniform, spread / m_BlurWidth, spread / m_BlurHeight);
 
-    const int EXTRA_PASSES = 2;
+    const int EXTRA_PASSES = 4;
     int srcIndex = 0;
     for (int i = 0; i < 1 + EXTRA_PASSES; i++)
     {
@@ -311,6 +431,10 @@ void Renderer::EndSceneCaptureAndComposite(float bloomIntensity, float vignetteS
     glUniform1f(glGetUniformLocation(m_CompositeShader, "u_BloomIntensity"), bloomIntensity);
     glUniform1f(glGetUniformLocation(m_CompositeShader, "u_VignetteStrength"), vignetteStrength);
     glUniform1f(glGetUniformLocation(m_CompositeShader, "u_VignetteBlur"), vignetteBlur);
+    glUniform1f(glGetUniformLocation(m_CompositeShader, "u_Exposure"), m_Grade.exposure);
+    glUniform1f(glGetUniformLocation(m_CompositeShader, "u_Saturation"), m_Grade.saturation);
+    glUniform3f(glGetUniformLocation(m_CompositeShader, "u_Tint"), m_Grade.tintR, m_Grade.tintG,
+                m_Grade.tintB);
 
     DrawFullscreenQuad(m_CompositeShader);
 

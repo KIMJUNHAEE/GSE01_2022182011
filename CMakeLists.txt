@@ -114,6 +114,13 @@ set(game_sources
     ShaderLoader.cpp
     GameWorld.cpp
     LevelOne.cpp
+    Chapter.cpp
+    StoryText.cpp
+    RecoveryProject.cpp
+    GardenProject.cpp
+    HarborProject.cpp
+    ChapterUI.cpp
+    GameUI.cpp
     PlanetGeneration.cpp
     PlanetSimulation.cpp
     ModelAsset.cpp
@@ -127,6 +134,7 @@ set(game_sources
     Combat.cpp
     GameCombat.cpp
     Game.cpp
+    GameWorldDraw.cpp
     PrototypeVerification.cpp
     stb_image_impl.cpp
     stdafx.cpp

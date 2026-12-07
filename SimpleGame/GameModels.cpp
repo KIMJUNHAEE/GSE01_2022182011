@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <fstream>
 #include <iostream>
+#include <cmath>
 
 namespace
 {
@@ -237,6 +238,35 @@ void Game::UpdateModelBindings()
     {
         return;
     }
+    // Every bullet, damage number and pickup changes the scene structure, but none of them has a
+    // model. Only walk the whole map (thousands of props, string keys, map lookups) when the set
+    // of actors that can carry a model actually changed. A forced rebind (revision -1) or a new
+    // session always does the full pass.
+    static uint64_t lastSignature = 0;
+    uint64_t signature = 1469598103934665603ull;
+    const auto mix = [&](ActorId id)
+    {
+        signature = (signature ^ id) * 1099511628211ull;
+    };
+    for (const auto& prop : world.scene.Actors<Prop>())
+    {
+        mix(prop.Id());
+    }
+    for (const auto& character : world.scene.Actors<Character>())
+    {
+        mix(character.Id());
+    }
+    for (const auto& enemy : world.scene.Actors<Enemy>())
+    {
+        mix(enemy.Id());
+    }
+    if (modelSession == world.monitoring.sessionId && modelBindingRevision != uint64_t(-1) &&
+        signature == lastSignature)
+    {
+        modelBindingRevision = world.scene.StructureRevision();
+        return;
+    }
+    lastSignature = signature;
     if (modelSession != world.monitoring.sessionId)
     {
         modelAttachments.clear();
@@ -301,8 +331,8 @@ void Game::UpdateModelBindings()
             bind(prop, key, story ? 0 : courier ? couriers++ : residents++, 0, 0, true);
             continue;
         }
-        const char* names[] = {"Habitat", "Archive", "Tree", "Crate", "Lamp", "Relay",
-                               "Core", "Ship", "Citizen", "Memory", "Rock", "GroundCover"};
+        const char* names[] = {"Habitat", "Archive", "Tree",    "Crate",  "Lamp", "Relay",
+                               "Core",    "Ship",    "Citizen", "Memory", "Rock", "GroundCover"};
         const auto key = prop.modelBinding.empty() ? "Prop." + std::string(names[(int)prop.kind])
                                                    : prop.modelBinding;
         const auto position = prop.Position();
@@ -328,10 +358,8 @@ void Game::UpdateModelBindings()
     std::map<EnemyKind, size_t> enemyVariants;
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
-        const char* kind = enemy.kind == EnemyKind::Boss     ? "Boss"
-                           : enemy.kind == EnemyKind::Sentry ? "Sentry"
-                                                             : "Drone";
-        float size = enemy.kind == EnemyKind::Boss ? 2.6f : 1.1f;
+        const char* kind = enemy.kind == EnemyKind::Sentry ? "Sentry" : "Drone";
+        const float size = 1.1f;
         // Do not use ActorId modulo: enemy IDs advance by two because each owns a warning actor.
         bind(enemy, "Enemy." + std::string(kind), enemyVariants[enemy.kind]++, size, size);
     }
@@ -345,9 +373,81 @@ void Game::UpdateModelBindings()
     modelBindingRevision = world.scene.StructureRevision();
 }
 
+// Buildings and trees in front of Liv turn half transparent (and she gets an outline).
+float Game::ModelOpacity(const ModelActor& actor, const Prop* prop)
+{
+    float opacity = 1;
+    const bool tree = prop && prop->kind == PropKind::Tree && prop->modelBinding.empty();
+    if (prop && (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
+        GameWorld::Project(prop->Position()).y > GameWorld::Project(world.PlayerPosition()).y)
+    {
+        const auto& asset = *actor.parts.front().asset;
+        const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
+        const Vec2 foot = P(actor.Position()), player = P(world.PlayerPosition(), 35);
+        const float halfWidth =
+            tree ? (asset.maximum.x - asset.minimum.x + asset.maximum.z - asset.minimum.z) *
+                       actor.scale * 21
+                 : (prop->Width() + prop->Depth()) * 23;
+        if (std::abs(player.x - foot.x) < halfWidth * zoom &&
+            player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
+        {
+            // Half transparent: the building stays readable, the outline shows Liv.
+            opacity = .5f;
+            playerOccluded = true;
+        }
+    }
+    return opacity;
+}
+
+void Game::BeginLayer(RenderLayer layer)
+{
+    if (layer == RenderLayer::World)
+    {
+        DrawStaticModels();
+    }
+}
+
+// Static props (homes, landmarks, trees, rocks) are drawn here, after the ground and before
+// characters, one instanced call per mesh instead of one draw per actor. Characters drawn
+// afterwards are hidden behind them by the shared world depth.
+void Game::DrawStaticModels()
+{
+    staticDrawn.clear();
+    if (!modelsEnabled || !modelRenderer || !modelRenderer->GlobalDepth())
+    {
+        return;
+    }
+    try
+    {
+        for (const auto& actor : world.scene.Actors<ModelActor>())
+        {
+            if (!actor.IsVisible() || !InView(actor) || failedModels.count(actor.ParentId()))
+            {
+                continue;
+            }
+            const auto* prop = world.scene.Find<Prop>(actor.ParentId());
+            if (!prop || prop->kind == PropKind::Citizen || ModelOpacity(actor, prop) < 1)
+            {
+                continue;
+            }
+            if (modelRenderer->QueueStatic(actor, P(actor.Position()), zoom))
+            {
+                staticDrawn.insert(actor.Id());
+            }
+        }
+        modelRenderer->FlushStatic(canvas, zoom);
+    }
+    catch (const std::exception& error)
+    {
+        // Fall back to drawing every model individually this frame.
+        staticDrawn.clear();
+        ModelFailure(world, std::string("instanced draw: ") + error.what(), false);
+    }
+}
+
 void Game::Draw(const ModelActor& actor)
 {
-    if (!modelsEnabled || !modelRenderer)
+    if (!modelsEnabled || !modelRenderer || staticDrawn.count(actor.Id()))
     {
         return;
     }
@@ -356,26 +456,20 @@ void Game::Draw(const ModelActor& actor)
         const auto* prop = world.scene.Find<Prop>(actor.ParentId());
         const auto* enemy = world.scene.Find<Enemy>(actor.ParentId());
         const auto* character = world.scene.Find<Character>(actor.ParentId());
-        float opacity = 1;
-        const bool tree = prop && prop->kind == PropKind::Tree && prop->modelBinding.empty();
-        if (prop && (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
-            GameWorld::Project(prop->Position()).y > GameWorld::Project(world.PlayerPosition()).y)
-        {
-            const auto& asset = *actor.parts.front().asset;
-            const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
-            const Vec2 foot = P(actor.Position()), player = P(world.PlayerPosition(), 35);
-            const float halfWidth = tree ? (asset.maximum.x - asset.minimum.x +
-                                            asset.maximum.z - asset.minimum.z) * actor.scale * 21
-                                         : (prop->Width() + prop->Depth()) * 23;
-            if (std::abs(player.x - foot.x) < halfWidth * zoom &&
-                player.y > foot.y - (height + 50) * zoom && player.y < foot.y + 20 * zoom)
-            {
-                opacity = .35f;
-            }
-        }
+        const float opacity = ModelOpacity(actor, prop);
         if (character || enemy || (prop && prop->kind == PropKind::Citizen))
         {
-            canvas.Ellipse(P(actor.Position()), 18 * zoom, 6 * zoom, Color(0x031419, .4f));
+            // With shared world depth the shadow hides behind buildings in front of it.
+            const bool depth = modelRenderer->GlobalDepth();
+            if (depth)
+            {
+                canvas.SetDepthTest(true, ModelRenderer::GroundDepth(actor.Position()));
+            }
+            SoftShadow(P(actor.Position()), 18 * zoom, 6 * zoom);
+            if (depth)
+            {
+                canvas.SetDepthTest(false, 0);
+            }
         }
         modelRenderer->Draw(actor, P(actor.Position()), zoom, canvas, opacity);
         // Indicators must be submitted after the mesh, otherwise the model covers them.
@@ -383,7 +477,7 @@ void Game::Draw(const ModelActor& actor)
         {
             DrawCitizenIndicators(*prop);
         }
-        if (enemy && enemy->kind != EnemyKind::Boss)
+        if (enemy)
         {
             const auto& asset = *actor.parts.front().asset;
             const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
@@ -402,5 +496,40 @@ void Game::Draw(const ModelActor& actor)
             failed->SetActive(false);
         }
         failedModels.insert(actor.ParentId());
+    }
+}
+
+// Characters in a recovery handover or repair turn to face each other.
+void Game::FaceRecoveryPartners()
+{
+    const auto& recovery = world.planet.recovery;
+    if (recovery.stage == RecoveryStage::HandingOver ||
+        recovery.stage == RecoveryStage::BriefingEngineer ||
+        recovery.stage == RecoveryStage::Repairing)
+    {
+        const ActorId worker =
+            recovery.stage == RecoveryStage::HandingOver ? recovery.courier : recovery.engineer;
+        const ActorId target =
+            recovery.stage == RecoveryStage::Repairing ? recovery.pump : recovery.recipient;
+        const auto* subject = world.scene.Find(worker);
+        const auto* partner = world.scene.Find(target);
+        if (subject && partner)
+        {
+            for (const auto& pair :
+                 {std::make_pair(worker, target), std::make_pair(target, worker)})
+            {
+                const auto attachment = modelAttachments.find(pair.first);
+                if (attachment != modelAttachments.end() && pair.first != recovery.pump)
+                {
+                    auto* model = world.scene.Find<ModelActor>(attachment->second);
+                    const Vec2 delta = world.scene.Find(pair.second)->Position() -
+                                       world.scene.Find(pair.first)->Position();
+                    if (model)
+                    {
+                        model->yaw = std::atan2(delta.x, delta.y);
+                    }
+                }
+            }
+        }
     }
 }

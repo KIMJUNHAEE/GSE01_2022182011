@@ -74,6 +74,12 @@ namespace RenderStats
         return latest;
     }
 
+    Display& DisplayInfo()
+    {
+        static Display display;
+        return display;
+    }
+
     void DrawCall(const std::string& category, int instanceCount, FlushReason reason)
     {
         ++drawCallsThisFrame;

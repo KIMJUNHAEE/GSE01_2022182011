@@ -1,5 +1,6 @@
 #pragma once
 #include "Actor.h"
+#include <array>
 
 struct PlayerStats
 {
@@ -10,6 +11,8 @@ struct PlayerStats
     int experience = 0;
     int weaponTier = 0;
     float health = 100;
+    int scrap = 0, supplies = 0;
+    std::array<bool, 3> perks = {};
 
     int NextLevelExperience() const;
     float MaxHealth() const;
@@ -24,8 +27,7 @@ struct PlayerStats
 enum class EnemyKind
 {
     Drone,
-    Sentry,
-    Boss
+    Sentry
 };
 
 class Enemy : public Actor
@@ -45,6 +47,11 @@ public:
     float flash = 0;
     int attack = 0;
     int camp = 0;
+    bool pursuit = false;
+    float pursuitSpeed = 100;
+    // Cached path-finding waypoint, refreshed a few times a second (GameWorld::ChaseTarget).
+    Vec2 waypoint;
+    float repathTimer = 0;
 };
 
 class Projectile : public Actor
@@ -61,6 +68,8 @@ public:
     float damage = 12;
     bool hostile = false;
     bool critical = false;
+    int pierces = 0;
+    std::vector<ActorId> hitTargets;
 };
 
 enum class LootKind
