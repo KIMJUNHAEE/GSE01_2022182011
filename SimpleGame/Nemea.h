@@ -8,21 +8,25 @@
 // Design: 두번째행성_스토리_제작설정.txt, 네메아_신규몬스터_제작설정.txt, 게임기획서.txt 10장.
 namespace NemeaRules
 {
-    // District kinds double as zone ids (GameWorld::VillageAt). 5 = road.
+    // District kinds double as zone ids (GameWorld::VillageAt). 6 = open wilderness.
     constexpr int Camp = 0;
     constexpr int Ruins = 1;
     constexpr int Archive = 2;
-    constexpr int Core = 3;
-    constexpr int Field = 4; // south field behind the shutter, opened when the boss falls
+    constexpr int Core = 3;  // island behind a chasm, reached over one sealed bridge
+    constexpr int Field = 4; // south-east field, open from the start
     constexpr int ZoneCount = 5;
 
-    // Enemy::camp values. Story camps stop respawning once cleared until the boss falls.
+    // Enemy::camp values. Story camps stop respawning once cleared until the boss falls;
+    // every other camp in the open wilderness respawns from the start.
     constexpr int RuinsCamp = 0;
     constexpr int ArchiveCamp = 1;
-    constexpr int CoreYardCamp = 2;
-    constexpr int OuterCamp = 3; // optional hunting ground on the ruins road
-    constexpr int FieldCamp = 4; // after the boss
-    constexpr int CampCount = 5;
+    constexpr int CoreYardCamp = 2; // in front of the core bridge
+    constexpr int OuterCamp = 3;    // wilderness between the camp and the field
+    constexpr int FieldCamp = 4;
+    constexpr int WestCamp = 5;
+    constexpr int NorthCamp = 6; // between the ruins and the archive
+    constexpr int SouthCamp = 7;
+    constexpr int CampCount = 8;
     constexpr int WaveCamp = -3;
     constexpr int BossCamp = -4;
 
@@ -80,7 +84,8 @@ enum class NemeaPending
     BossFight,
     OpenEnding,
     EndingCard,
-    Wave
+    Wave,
+    Shop // talking to Rook opens his stat shop when the line ends
 };
 
 struct NemeaWalker
@@ -128,13 +133,14 @@ struct NemeaState
     ActorId archiveTerminal = InvalidActor, campConsole = InvalidActor;
     ActorId analysisDesk = InvalidActor, workbench = InvalidActor, beacon = InvalidActor;
     ActorId waveRelay = InvalidActor, wardenTerminal = InvalidActor;
-    ActorId coreBarrier = InvalidActor, shortcutBarrier = InvalidActor;
-    ActorId fieldShutter = InvalidActor, boss = InvalidActor, wreck = InvalidActor;
+    ActorId coreBarrier = InvalidActor, boss = InvalidActor, wreck = InvalidActor;
     ActorId recordModule = InvalidActor;
 
     // Fixed work spots, set by the world generator.
     Vec2 arinCampSpot, rookCampSpot, picoCampSpot, picoRuinsSpot;
     Vec2 arinDeskSpot, rookDeskSpot, picoDeskSpot, bossSpawn, campCenter, rookBeaconSpot;
+    // Fast-travel arrival point per zone (map click on a visited zone).
+    std::array<Vec2, NemeaRules::ZoneCount> travelPoints = {};
 
     NemeaWalker arinWalk, rookWalk, picoWalk;
 

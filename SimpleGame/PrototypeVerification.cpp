@@ -24,17 +24,13 @@ namespace
         }
     }
 
-    // 네메아 seals leave intended unreachable pockets; validate navigation with them open.
+    // The 네메아 core island is sealed until the comparison; validate navigation with it open.
     GameWorld OpenedNemea(const GameWorld& source)
     {
         GameWorld opened = source;
-        for (ActorId id :
-             {opened.nemea.shortcutBarrier, opened.nemea.coreBarrier, opened.nemea.fieldShutter})
+        if (auto* barrier = opened.scene.Find(opened.nemea.coreBarrier))
         {
-            if (auto* barrier = opened.scene.Find(id))
-            {
-                barrier->Destroy();
-            }
+            barrier->Destroy();
         }
         opened.scene.CollectDestroyed();
         return opened;
@@ -1025,9 +1021,8 @@ namespace
                 return n.executionDelivered;
             },
             120);
-        Require(n.pico == PicoState::Delivered && !n.executionByPlayer &&
-                    !w.scene.Find(n.shortcutBarrier),
-                "Pico did not deliver the execution record or the shortcut stayed closed");
+        Require(n.pico == PicoState::Delivered && !n.executionByPlayer,
+                "Pico did not deliver the execution record");
 
         TalkTo(w, n.arin, .5f);
         Require(n.originalDelivered && n.stage == NemeaStage::Analyzing,
@@ -1045,8 +1040,17 @@ namespace
                     !w.FindRoute(w.PlayerPosition(), n.bossSpawn).empty(),
                 "The comparison did not open the signal core");
 
+        // Rook walks home from the archive; talking to him leads straight into his shop.
+        RunUntil(
+            w,
+            [&]
+            {
+                return n.rookWalk.arrived;
+            },
+            120);
         w.stats.scrap = 100;
-        w.view = View::Shop;
+        TalkTo(w, n.rook, .5f);
+        Require(w.view == View::Shop, "Talking to Rook did not open the stat shop");
         const int cost = ShopCost(0, 0);
         const float before = w.stats.MaxHealth();
         Require(w.BuyStat(0) && w.stats.upgrades[0] == 1 && w.stats.scrap == 100 - cost &&
@@ -1072,8 +1076,7 @@ namespace
         w.scene.Find<Enemy>(n.boss)->health = 0;
         w.Update(.016f);
         Require(n.storyCompleted && n.bossDefeated && n.stage == NemeaStage::Complete &&
-                    w.stats.scrap == scrapBeforeBoss + BossScrapReward && w.WaveAvailable() &&
-                    !w.scene.Find(n.fieldShutter),
+                    w.stats.scrap == scrapBeforeBoss + BossScrapReward && w.WaveAvailable(),
                 "Boss defeat did not complete the story once");
         w.stats.health = 1e9f;
         for (const auto& enemy : w.scene.Actors<Enemy>())
@@ -1107,6 +1110,10 @@ namespace
             int gunners = 0, rams = 0, emitters = 0, total = 0;
             for (const auto& enemy : w.scene.Actors<Enemy>())
             {
+                if (enemy.camp != WaveCamp)
+                {
+                    continue;
+                }
                 ++total;
                 gunners += enemy.kind == EnemyKind::EchoGunner;
                 rams += enemy.kind == EnemyKind::BreachRam;
@@ -1150,6 +1157,11 @@ namespace
                     w.Tile((int)std::round(w.PlayerPosition().x),
                            (int)std::round(w.PlayerPosition().y)) == 0,
                 "Defeat on 네메아 did not resume at the camp");
+
+        w.view = View::Map;
+        Require(w.CanFastTravelTo(Ruins) && w.TravelToVillage(Ruins) && w.view == View::Explore &&
+                    w.VillageAt(w.PlayerPosition()) == Ruins,
+                "Fast travel to a visited 네메아 zone failed");
 
         Require(w.SaveProgress() && GameWorld::HasSaveFile(), "네메아 progress was not saved");
         GameWorld loaded(1, 0);

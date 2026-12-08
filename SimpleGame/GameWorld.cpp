@@ -540,12 +540,21 @@ bool GameWorld::HasVisitedVillage(int village) const
 
 bool GameWorld::CanFastTravel() const
 {
+    if (planetIndex != 0)
+    {
+        // 네메아 is open: visited zones are always reachable except mid-boss or mid-wave.
+        return PlayerActive() && !nemea.wave.active && nemea.stage != NemeaStage::BossFight;
+    }
     return planetIndex == 0 && phase == ChapterPhase::Restoring && RestoredCount() > 0 &&
            PlayerActive();
 }
 
 bool GameWorld::CanFastTravelTo(int village) const
 {
+    if (planetIndex != 0 && village == NemeaRules::Core && nemea.stage < NemeaStage::BossReady)
+    {
+        return false; // the core island stays behind its bridge seal until the comparison
+    }
     return HasVisitedVillage(village) && CanFastTravel();
 }
 
@@ -573,7 +582,8 @@ bool GameWorld::TravelToVillage(int village)
         }
         return true;
     };
-    const Vec2 center = planet.villages[village].center;
+    const Vec2 center =
+        planetIndex != 0 ? nemea.travelPoints[village] : planet.villages[village].center;
     const Vec2 companionOffsets[] = {{-.65f, .65f}, {.65f, .65f}, {-.65f, -.65f}, {.65f, -.65f}};
     for (const Vec2 offset :
          {Vec2{}, Vec2{-4, 0}, Vec2{0, 4}, Vec2{4, 0}, Vec2{0, -4}, Vec2{-6, 0}, Vec2{0, 6},
@@ -998,9 +1008,9 @@ std::wstring GameWorld::Region() const
     if (planetIndex != 0)
     {
         static const wchar_t* zones[] = {L"탐사 거점", L"외곽 유적", L"기록 보관소", L"신호 중심부",
-                                         L"남쪽 들판"};
+                                         L"동남쪽 들판"};
         const int zone = VillageAt(PlayerPosition());
-        return zone >= 0 && zone < NemeaRules::ZoneCount ? zones[zone] : L"연결 통로";
+        return zone >= 0 && zone < NemeaRules::ZoneCount ? zones[zone] : L"네메아 황야";
     }
     return t >= 0 && t < 7 ? names[t] : L"엘리시움 변경";
 }

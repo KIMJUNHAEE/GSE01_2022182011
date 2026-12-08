@@ -168,6 +168,11 @@ void Game::DrawTile(Vec2 p, int tile)
         // Signal core: dark plum stone.
         floor = Color(hash % 5 == 0 ? 0x3e3646 : 0x352f3e);
     }
+    else if (tile == 10)
+    {
+        // 네메아 wilderness: dusty slate ground between the story areas.
+        floor = Color(hash % 6 == 0 ? 0x36403c : hash % 4 == 0 ? 0x2f3a37 : 0x2b3532);
+    }
     Vec2 a = P(p + Vec2{-.5f, -.5f}), b = P(p + Vec2{.5f, -.5f}), c = P(p + Vec2{.5f, .5f}),
          d = P(p + Vec2{-.5f, .5f});
     Vec2 drop = {0, 42 * zoom};
@@ -192,14 +197,14 @@ void Game::DrawTile(Vec2 p, int tile)
     canvas.Quad(a, b, c, d, floor);
     canvas.Line(a, b, Color(0xa8b4b0, .09f), .65f * zoom);
     canvas.Line(a, d, Color(0x111f26, .55f), .8f * zoom);
-    if (tile != 2 && tile != 6 && hash % 3 == 0)
+    if (tile != 2 && tile != 6 && tile != 10 && hash % 3 == 0)
     {
         canvas.Line(P(p + Vec2{-.32f, -.32f}), P(p + Vec2{.30f, -.32f}), Color(0x71858a, .25f),
                     .6f * zoom);
         canvas.Line(P(p + Vec2{.30f, -.32f}), P(p + Vec2{.30f, .3f}), Color(0x172c33, .6f),
                     .7f * zoom);
     }
-    if (tile != 2 && tile != 6 && hash % 7 == 0)
+    if (tile != 2 && tile != 6 && tile != 10 && hash % 7 == 0)
     {
         for (int i = 0; i < 5; ++i)
         {

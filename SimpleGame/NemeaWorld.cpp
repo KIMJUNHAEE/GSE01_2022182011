@@ -3,6 +3,7 @@
 #include "StoryText.h"
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 // 네메아 world layout, NPC collaboration and the story flow up to the boss fight.
 // Combat, spawns and the relay wave live in NemeaCombat.cpp; the save file in NemeaSave.cpp.
@@ -11,29 +12,67 @@ using namespace NemeaRules;
 namespace
 {
     constexpr int CampTile = 0; // enemies never follow Liv onto the camp floor
-    constexpr int RoadTile = 5;
+    constexpr int RoadTile = 5; // the single bridge to the signal core
+    constexpr int FieldTile = 6;
     constexpr int RuinsTile = 7;
     constexpr int ArchiveTile = 8;
     constexpr int CoreTile = 9;
+    constexpr int WildTile = 10; // open 네메아 wilderness between the story areas
 
-    struct Area
+    // One continuous landmass with a rounded coastline. Story areas are soft regions on it,
+    // not rooms joined by corridors: Liv can walk anywhere except into the chasm.
+    constexpr int MapX0 = -70, MapY0 = -116, MapX1 = 76, MapY1 = 70;
+    const Vec2 RuinsCenter = {46, -6};
+    const Vec2 ArchiveCenter = {8, -50};
+    const Vec2 CoreCenter = {-40, -84};
+    const Vec2 FieldCenter = {40, 42};
+    constexpr float ChasmInner = 16, ChasmOuter = 20;
+
+    int NemeaTileAt(int x, int y)
     {
-        int x0, y0, x1, y1, tile, zone; // zone -1 marks a connecting road
-    };
-
-    // Four connected story areas and the south field. Roads are three tiles wide.
-    const Area Areas[] = {
-        {-8, -6, 8, 6, CampTile, Camp},
-        {9, -1, 12, 1, RoadTile, -1},
-        {13, -10, 34, 8, RuinsTile, Ruins},
-        {13, -15, 15, -11, RoadTile, -1},
-        {-6, -34, 15, -16, ArchiveTile, Archive},
-        {-1, -15, 1, -7, RoadTile, -1},
-        {-4, -39, -2, -35, RoadTile, -1},
-        {-12, -58, 6, -40, CoreTile, Core},
-        {24, 9, 26, 11, RoadTile, -1},
-        {16, 12, 36, 26, RuinsTile, Field},
-    };
+        const float cx = (MapX0 + MapX1) * .5f, cy = (MapY0 + MapY1) * .5f;
+        const float sx = (x - cx) / ((MapX1 - MapX0) * .5f);
+        const float sy = (y - cy) / ((MapY1 - MapY0) * .5f);
+        const float wobble =
+            .06f * std::sin(x * .21f + 2 * std::cos(y * .17f)) + .04f * std::sin(y * .13f);
+        if (sx * sx * sx * sx + sy * sy * sy * sy > .92f + wobble)
+        {
+            return -1;
+        }
+        const Vec2 p = {float(x), float(y)};
+        // The signal core is an island; one three-tile bridge crosses the chasm southwards.
+        const float core = Length(p - CoreCenter);
+        if (core <= ChasmInner)
+        {
+            return CoreTile;
+        }
+        if (core <= ChasmOuter)
+        {
+            return std::abs(x - CoreCenter.x) <= 1 && y > CoreCenter.y ? RoadTile : -1;
+        }
+        if (x >= -8 && x <= 8 && y >= -6 && y <= 6)
+        {
+            return CampTile;
+        }
+        auto inside = [&](Vec2 center, float radius)
+        {
+            const Vec2 d = p - center;
+            return Length(d) <= radius + 1.6f * std::sin(d.x * .45f + 1) * std::cos(d.y * .38f);
+        };
+        if (inside(ArchiveCenter, 14))
+        {
+            return ArchiveTile;
+        }
+        if (inside(RuinsCenter, 14))
+        {
+            return RuinsTile;
+        }
+        if (inside(FieldCenter, 13))
+        {
+            return FieldTile;
+        }
+        return WildTile;
+    }
 
     struct Scenery
     {
@@ -44,7 +83,7 @@ namespace
         bool solid;
     };
 
-    // Decoration only. The 네메아 ruin pack (RUI) stands in for the unbuilt Nemea set pieces.
+    // Hand-placed set pieces. The 네메아 ruin pack (RUI) stands in for unbuilt Nemea props.
     const Scenery Decor[] = {
         // Camp
         {PropKind::Crate, "Prop.Crate", {-1.5f, 4.6f}, .9f, .9f, 30, true},
@@ -57,55 +96,72 @@ namespace
         {PropKind::GroundCover, "Nemea.Grass", {-6.f, 3.f}, .4f, .4f, 10, false},
         {PropKind::GroundCover, "Nemea.Grass", {6.f, 1.f}, .4f, .4f, 10, false},
         // Outer ruins
-        {PropKind::Rock, "Nemea.Pillar", {16.f, -8.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {20.f, -9.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {25.f, -9.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {33.f, -3.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {33.f, 1.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {15.f, 6.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {21.f, 7.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {29.f, 7.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Boulder", {18.f, -3.f}, 1.1f, .9f, 40, true},
-        {PropKind::Rock, "Nemea.Boulder", {23.f, 2.f}, 1.1f, .9f, 40, true},
-        {PropKind::Rock, "Nemea.Boulder", {30.f, 1.5f}, 1.1f, .9f, 40, true},
-        {PropKind::Rock, "Nemea.Boulder", {32.f, 6.f}, 1.1f, .9f, 40, true},
-        {PropKind::Rock, "Nemea.Monolith", {21.f, -5.f}, .8f, .7f, 90, true},
-        {PropKind::GroundCover, "Nemea.Fern", {15.f, -2.f}, .5f, .5f, 10, false},
-        {PropKind::GroundCover, "Nemea.Fern", {17.f, 4.f}, .5f, .5f, 10, false},
-        {PropKind::GroundCover, "Nemea.Fern", {26.f, 4.f}, .5f, .5f, 10, false},
-        {PropKind::GroundCover, "Nemea.Fern", {32.f, -1.f}, .5f, .5f, 10, false},
-        {PropKind::GroundCover, "Nemea.Crystal", {31.f, 7.f}, .6f, .6f, 20, false},
-        {PropKind::GroundCover, "Nemea.Crystal", {14.f, 7.5f}, .6f, .6f, 20, false},
-        {PropKind::GroundCover, "Nemea.Rubble", {27.f, 1.f}, .8f, .6f, 10, false},
+        {PropKind::Rock, "Nemea.Pillar", {38.5f, -13.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {42.5f, -14.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {47.5f, -14.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {55.5f, -8.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {55.5f, -4.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {37.5f, 1.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {43.5f, 2.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {51.5f, 2.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Boulder", {40.5f, -8.f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Boulder", {45.5f, -3.f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Boulder", {52.5f, -3.5f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Boulder", {54.5f, 1.f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Monolith", {43.5f, -10.f}, .8f, .7f, 90, true},
+        {PropKind::GroundCover, "Nemea.Fern", {37.5f, -7.f}, .5f, .5f, 10, false},
+        {PropKind::GroundCover, "Nemea.Fern", {39.5f, -1.f}, .5f, .5f, 10, false},
+        {PropKind::GroundCover, "Nemea.Fern", {48.5f, -1.f}, .5f, .5f, 10, false},
+        {PropKind::GroundCover, "Nemea.Fern", {54.5f, -6.f}, .5f, .5f, 10, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {53.5f, 2.f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {36.5f, 2.5f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Rubble", {49.5f, -4.f}, .8f, .6f, 10, false},
         // Archive yard and analysis plaza
-        {PropKind::Archive, "Nemea.Sanctum", {6.f, -30.f}, 4.6f, 3.6f, 120, true},
-        {PropKind::Rock, "Nemea.Pillar", {-5.f, -19.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {-5.f, -31.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {5.f, -18.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {10.f, -18.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Pillar", {14.5f, -24.f}, .8f, .8f, 80, true},
-        {PropKind::Rock, "Nemea.Monolith", {13.5f, -31.5f}, .8f, .7f, 90, true},
-        {PropKind::Rock, "Nemea.Boulder", {8.f, -23.f}, 1.1f, .9f, 40, true},
-        {PropKind::GroundCover, "Nemea.Rubble", {-3.f, -26.f}, .8f, .6f, 10, false},
-        {PropKind::GroundCover, "Nemea.Grass", {3.f, -25.f}, .4f, .4f, 10, false},
-        {PropKind::GroundCover, "Nemea.Fern", {-4.f, -23.f}, .5f, .5f, 10, false},
-        // Signal core
-        {PropKind::Rock, "Nemea.Gate", {-3.f, -39.4f}, 2.8f, .8f, 100, false},
-        {PropKind::GroundCover, "Nemea.Crystal", {-11.f, -57.f}, .6f, .6f, 20, false},
-        {PropKind::GroundCover, "Nemea.Crystal", {5.f, -57.f}, .6f, .6f, 20, false},
-        {PropKind::GroundCover, "Nemea.Crystal", {-11.f, -41.f}, .6f, .6f, 20, false},
-        {PropKind::GroundCover, "Nemea.Crystal", {5.f, -41.f}, .6f, .6f, 20, false},
-        // South field
-        {PropKind::Tree, "Nemea.Tree", {18.f, 14.f}, 1.f, 1.f, 100, true},
-        {PropKind::Tree, "Nemea.Tree", {34.f, 14.f}, 1.f, 1.f, 100, true},
-        {PropKind::Tree, "Nemea.Tree", {19.f, 24.f}, 1.f, 1.f, 100, true},
-        {PropKind::Tree, "Nemea.Tree", {34.f, 24.f}, 1.f, 1.f, 100, true},
-        {PropKind::Tree, "Nemea.Tree", {27.f, 25.f}, 1.f, 1.f, 100, true},
-        {PropKind::Rock, "Nemea.Boulder", {22.f, 22.f}, 1.1f, .9f, 40, true},
-        {PropKind::Rock, "Nemea.Boulder", {30.f, 16.f}, 1.1f, .9f, 40, true},
-        {PropKind::GroundCover, "Nemea.Grass", {24.f, 15.f}, .4f, .4f, 10, false},
-        {PropKind::GroundCover, "Nemea.Grass", {28.f, 21.f}, .4f, .4f, 10, false},
-        {PropKind::GroundCover, "Nemea.Fern", {21.f, 19.f}, .5f, .5f, 10, false},
+        {PropKind::Archive, "Nemea.Sanctum", {9.5f, -55.f}, 4.6f, 3.6f, 120, true},
+        {PropKind::Rock, "Nemea.Pillar", {-1.5f, -44.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {-1.5f, -56.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {8.5f, -43.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {13.5f, -43.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {18.f, -49.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Monolith", {17.f, -56.5f}, .8f, .7f, 90, true},
+        {PropKind::Rock, "Nemea.Boulder", {11.5f, -48.f}, 1.1f, .9f, 40, true},
+        {PropKind::GroundCover, "Nemea.Rubble", {.5f, -51.f}, .8f, .6f, 10, false},
+        {PropKind::GroundCover, "Nemea.Grass", {6.5f, -50.f}, .4f, .4f, 10, false},
+        {PropKind::GroundCover, "Nemea.Fern", {-.5f, -48.f}, .5f, .5f, 10, false},
+        // Signal core island and its bridge
+        {PropKind::Rock, "Nemea.Gate", {-40.f, -63.2f}, 2.8f, .8f, 100, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {-48.f, -92.f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {-32.f, -92.f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {-48.f, -76.f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {-32.f, -76.f}, .6f, .6f, 20, false},
+        // South-east field
+        {PropKind::Tree, "Nemea.Tree", {32.f, 37.f}, 1.f, 1.f, 100, true},
+        {PropKind::Tree, "Nemea.Tree", {48.f, 37.f}, 1.f, 1.f, 100, true},
+        {PropKind::Tree, "Nemea.Tree", {33.f, 47.f}, 1.f, 1.f, 100, true},
+        {PropKind::Tree, "Nemea.Tree", {48.f, 47.f}, 1.f, 1.f, 100, true},
+        {PropKind::Tree, "Nemea.Tree", {41.f, 48.f}, 1.f, 1.f, 100, true},
+        {PropKind::Rock, "Nemea.Boulder", {36.f, 45.f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Boulder", {44.f, 39.f}, 1.1f, .9f, 40, true},
+        {PropKind::GroundCover, "Nemea.Grass", {38.f, 38.f}, .4f, .4f, 10, false},
+        {PropKind::GroundCover, "Nemea.Grass", {42.f, 44.f}, .4f, .4f, 10, false},
+        {PropKind::GroundCover, "Nemea.Fern", {35.f, 42.f}, .5f, .5f, 10, false},
+        // Wilderness landmarks worth a detour
+        {PropKind::Rock, "Nemea.Pillar", {-26.f, -42.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {-22.f, -42.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {-18.f, -42.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {-26.f, -37.f}, .8f, .8f, 80, true},
+        {PropKind::Rock, "Nemea.Pillar", {-18.f, -37.f}, .8f, .8f, 80, true},
+        {PropKind::GroundCover, "Nemea.Rubble", {-22.f, -37.f}, .8f, .6f, 10, false},
+        {PropKind::Rock, "Nemea.Boulder", {21.f, -23.f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Boulder", {24.f, -25.5f}, 1.1f, .9f, 40, true},
+        {PropKind::Rock, "Nemea.Pillar", {19.5f, -26.f}, .8f, .8f, 80, true},
+        {PropKind::GroundCover, "Nemea.Rubble", {22.5f, -21.f}, .8f, .6f, 10, false},
+        {PropKind::GroundCover, "Nemea.Rubble", {25.f, -23.f}, .8f, .6f, 10, false},
+        {PropKind::Rock, "Nemea.Monolith", {58.f, -40.f}, .8f, .7f, 90, true},
+        {PropKind::GroundCover, "Nemea.Crystal", {56.f, -38.5f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {60.f, -41.5f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {57.f, -42.f}, .6f, .6f, 20, false},
+        {PropKind::GroundCover, "Nemea.Crystal", {60.5f, -38.f}, .6f, .6f, 20, false},
     };
 
     void Append(Script& target, const Script& lines)
@@ -119,24 +175,64 @@ void GameWorld::GenerateNemea()
     phase = ChapterPhase::Ruins;
     rooms.fill({0, 0});
     districts.clear();
-    for (const auto& area : Areas)
+    // The whole landmass is one wilderness district; story areas are drawn over it.
+    districts.push_back({MapX0, MapY0, MapX1, MapY1, 6});
+    districts.push_back({-8, -6, 8, 6, Camp});
+    auto zoneBox = [&](Vec2 center, int radius, int zone)
     {
-        // 8x8 blocks keep the per-frame terrain culling cheap.
-        for (int y = area.y0; y <= area.y1; y += 8)
+        districts.push_back({int(center.x) - radius, int(center.y) - radius, int(center.x) + radius,
+                             int(center.y) + radius, zone});
+    };
+    zoneBox(RuinsCenter, 14, Ruins);
+    zoneBox(ArchiveCenter, 14, Archive);
+    zoneBox(CoreCenter, 16, Core);
+    zoneBox(FieldCenter, 13, Field);
+    // Uniform 8x8 patches stay single actors; mixed patches split into one-row runs.
+    for (int y = MapY0; y <= MapY1; y += 8)
+    {
+        for (int x = MapX0; x <= MapX1; x += 8)
         {
-            for (int x = area.x0; x <= area.x1; x += 8)
+            const int width = (std::min)(8, MapX1 - x + 1), depth = (std::min)(8, MapY1 - y + 1);
+            const int first = NemeaTileAt(x, y);
+            bool uniform = true;
+            for (int dy = 0; dy < depth && uniform; ++dy)
             {
-                Spawn(Terrain({float(x), float(y)}, area.tile, (std::min)(8, area.x1 - x + 1),
-                              (std::min)(8, area.y1 - y + 1)));
+                for (int dx = 0; dx < width && uniform; ++dx)
+                {
+                    uniform = NemeaTileAt(x + dx, y + dy) == first;
+                }
+            }
+            if (uniform)
+            {
+                if (first >= 0)
+                {
+                    Spawn(Terrain({float(x), float(y)}, first, width, depth));
+                }
+                continue;
+            }
+            for (int dy = 0; dy < depth; ++dy)
+            {
+                for (int dx = 0; dx < width;)
+                {
+                    const int tile = NemeaTileAt(x + dx, y + dy);
+                    int run = 1;
+                    while (dx + run < width && NemeaTileAt(x + dx + run, y + dy) == tile)
+                    {
+                        ++run;
+                    }
+                    if (tile >= 0)
+                    {
+                        Spawn(Terrain({float(x + dx), float(y + dy)}, tile, run, 1));
+                    }
+                    dx += run;
+                }
             }
         }
-        // Roads use kind 5: drawn on the map, ignored by VillageAt.
-        districts.push_back({area.x0, area.y0, area.x1, area.y1, area.zone >= 0 ? area.zone : 5});
     }
     auto place = [&](PropKind kind, Vec2 position, float width, float depth, float height,
-                     const char* binding, bool solid = true)
+                     const char* binding, bool solid = true, int variant = 0)
     {
-        Prop prop(kind, position, width, depth, height, 0, solid);
+        Prop prop(kind, position, width, depth, height, variant, solid);
         prop.modelBinding = binding;
         return Spawn(prop).Id();
     };
@@ -145,7 +241,7 @@ void GameWorld::GenerateNemea()
         place(item.kind, item.position, item.width, item.depth, item.height, item.binding,
               item.solid);
     }
-    // Ring of pillars around the Warden terminal; the entrance side stays open.
+    // Ring of pillars around the Warden terminal; the side facing the bridge stays open.
     for (int i = 0; i < 8; ++i)
     {
         if (i == 2)
@@ -153,9 +249,17 @@ void GameWorld::GenerateNemea()
             continue;
         }
         const float angle = i * .7853982f;
-        place(PropKind::Rock, {-3 + 7 * std::cos(angle), -49 + 7 * std::sin(angle)}, .8f, .8f, 80,
-              "Nemea.Pillar");
+        place(PropKind::Rock, CoreCenter + Vec2{7 * std::cos(angle), 7 * std::sin(angle)}, .8f, .8f,
+              80, "Nemea.Pillar");
     }
+    // Monolith circle in the western wilderness.
+    for (int i = 0; i < 6; ++i)
+    {
+        const float angle = i * 1.0471976f;
+        place(PropKind::Rock, Vec2{-30, 22} + Vec2{4 * std::cos(angle), 4 * std::sin(angle)}, .8f,
+              .7f, 90, "Nemea.Monolith");
+    }
+    place(PropKind::GroundCover, {-30, 22}, .6f, .6f, 20, "Nemea.Crystal", false);
 
     shipId = Spawn(Prop(PropKind::Ship, {-4, -1}, PlanetRules::NomadWidth, PlanetRules::NomadDepth,
                         PlanetRules::NomadHeight))
@@ -168,28 +272,89 @@ void GameWorld::GenerateNemea()
     n.rookCampSpot = {3.f, -2.3f};
     n.picoCampSpot = {.5f, 2.6f};
     n.rookBeaconSpot = {5.1f, -3.6f};
-    n.picoRuinsSpot = {27.f, -4.f};
-    n.arinDeskSpot = {0.f, -20.6f};
-    n.rookDeskSpot = {-1.6f, -22.f};
-    n.picoDeskSpot = {1.6f, -21.f};
-    n.bossSpawn = {-3.f, -47.f};
+    n.picoRuinsSpot = RuinsCenter + Vec2{3.5f, -3.f};
+    n.arinDeskSpot = ArchiveCenter + Vec2{-4.5f, 4.4f};
+    n.rookDeskSpot = ArchiveCenter + Vec2{-6.1f, 3.f};
+    n.picoDeskSpot = ArchiveCenter + Vec2{-2.9f, 4.f};
+    n.bossSpawn = CoreCenter + Vec2{0, 2};
 
     n.workbench = place(PropKind::Crate, {3.f, -3.4f}, 1.4f, 1.f, 40, "Facility.CargoTerminal");
     place(PropKind::Crate, {3.4f, 2.6f}, .9f, .8f, 40, "Nemea.Console");
     n.beacon = place(PropKind::Lamp, {6.f, -4.f}, .7f, .7f, 70, "Environment.Antenna");
-    // The relay stands on the road just outside the camp floor, where a wave can run.
+    // The relay stands in the wilderness just outside the camp floor, where a wave can run.
     n.waveRelay = place(PropKind::Relay, {10.5f, 1.1f}, .8f, .7f, 70, "Prop.Relay");
-    n.powerNode = place(PropKind::Core, {30.f, -7.f}, 1.f, 1.f, 60, "Prop.Core");
-    n.archiveTerminal = place(PropKind::Core, {11.f, -29.f}, .9f, .8f, 50, "Nemea.Console");
-    n.recordModule =
-        place(PropKind::Crate, {11.8f, -28.2f}, .3f, .3f, 8, "Nemea.RecordModule", false);
-    n.analysisDesk = place(PropKind::Crate, {0.f, -22.f}, 1.4f, 1.4f, 40, "Nemea.Plinth");
+    n.powerNode = place(PropKind::Core, RuinsCenter + Vec2{6.5f, -6.f}, 1.f, 1.f, 60, "Prop.Core");
+    n.archiveTerminal =
+        place(PropKind::Core, ArchiveCenter + Vec2{6.5f, -4.f}, .9f, .8f, 50, "Nemea.Console");
+    n.recordModule = place(PropKind::Crate, ArchiveCenter + Vec2{7.3f, -3.2f}, .3f, .3f, 8,
+                           "Nemea.RecordModule", false);
+    n.analysisDesk =
+        place(PropKind::Crate, ArchiveCenter + Vec2{-4.5f, 3.f}, 1.4f, 1.4f, 40, "Nemea.Plinth");
     n.recordCase = place(PropKind::Crate, n.picoRuinsSpot + Vec2{.7f, .4f}, .4f, .4f, 12,
                          "Nemea.RecordCase", false);
-    n.wardenTerminal = place(PropKind::Archive, {-3.f, -53.f}, 1.f, .8f, 80, "Nemea.Warden");
-    n.shortcutBarrier = place(PropKind::Crate, {0.f, -11.f}, 3.4f, .6f, 60, "Nemea.Seal");
-    n.coreBarrier = place(PropKind::Crate, {-3.f, -37.f}, 3.4f, .6f, 60, "Nemea.Seal");
-    n.fieldShutter = place(PropKind::Crate, {25.f, 10.f}, 3.4f, .6f, 60, "Nemea.Seal");
+    n.wardenTerminal =
+        place(PropKind::Archive, CoreCenter + Vec2{0, -4}, 1.f, .8f, 80, "Nemea.Warden");
+    // The only way onto the core island: a seal across the middle of the bridge.
+    n.coreBarrier = place(PropKind::Crate, CoreCenter + Vec2{0, (ChasmInner + ChasmOuter) * .5f},
+                          3.4f, .6f, 60, "Nemea.Seal");
+
+    // Scattered growth and rubble so the open ground reads as a place, not an empty floor.
+    // A separate seed keeps decoration changes from shifting the gameplay random stream.
+    std::mt19937 nature(mapSeed ^ 0x51ed270bu);
+    const Vec2 keepClear[] = {n.campCenter,
+                              {10.5f, 1.1f},
+                              n.picoRuinsSpot,
+                              n.arinDeskSpot,
+                              ArchiveCenter + Vec2{6.5f, -4.f}};
+    for (int y = MapY0 + 3; y < MapY1 - 3; y += 5)
+    {
+        for (int x = MapX0 + 3; x < MapX1 - 3; x += 5)
+        {
+            const int gx = x + int(nature() % 3) - 1;
+            const int gy = y + int(nature() % 3) - 1;
+            const unsigned pick = nature() % 10;
+            const int variant = int(nature() % 48);
+            const int tile = NemeaTileAt(gx, gy);
+            if (pick == 0 || (tile != WildTile && tile != FieldTile && tile != RuinsTile))
+            {
+                continue;
+            }
+            const Vec2 p = {float(gx), float(gy)};
+            bool crowded = Length(p) < 12;
+            for (const Vec2 spot : keepClear)
+            {
+                crowded = crowded || Length(p - spot) < 3.5f;
+            }
+            if (crowded)
+            {
+                continue;
+            }
+            if (pick <= 3 || (tile == FieldTile && pick <= 6))
+            {
+                place(PropKind::GroundCover, p, .4f, .4f, 10, "Nemea.Grass", false, variant);
+            }
+            else if (pick <= 5)
+            {
+                place(PropKind::GroundCover, p, .5f, .5f, 10, "Nemea.Fern", false, variant);
+            }
+            else if (pick == 6)
+            {
+                place(PropKind::GroundCover, p, .8f, .6f, 10, "Nemea.Rubble", false, variant);
+            }
+            else if (pick == 7)
+            {
+                place(PropKind::GroundCover, p, .6f, .6f, 20, "Nemea.Crystal", false, variant);
+            }
+            else if (pick == 8)
+            {
+                place(PropKind::Rock, p, .9f, .8f, 30, "Nemea.Boulder", false, variant);
+            }
+            else
+            {
+                place(PropKind::Tree, p, .8f, .8f, 90, "Nemea.Tree", false, variant);
+            }
+        }
+    }
 
     auto npc = [&](Vec2 position, int variant, const char* binding)
     {
@@ -207,7 +372,14 @@ void GameWorld::GenerateNemea()
     residentId = coreId;
     SetPlayerPosition({-1.f, 1.4f});
     SetCaptainPosition({-1.8f, 2.f});
-    monitoring.villages[0].name = L"네메아 탐사 거점";
+    n.travelPoints = {Vec2{.5f, .5f}, RuinsCenter + Vec2{-3, 2}, ArchiveCenter + Vec2{-1, 2},
+                      CoreCenter + Vec2{0, 8}, FieldCenter + Vec2{-6, -6}};
+    static const wchar_t* zoneNames[ZoneCount] = {L"네메아 탐사 거점", L"외곽 유적", L"기록 보관소",
+                                                  L"신호 중심부", L"동남쪽 들판"};
+    for (int zone = 0; zone < ZoneCount && zone < (int)monitoring.villages.size(); ++zone)
+    {
+        monitoring.villages[zone].name = zoneNames[zone];
+    }
     planet.villages[0].id = 0;
     planet.villages[0].center = n.campCenter;
     n.history.push_back(L"엘리시움의 세 마을을 되살리고 신호의 출처인 네메아에 도착했다.");
@@ -243,17 +415,9 @@ void GameWorld::PlaceNemeaActors()
             actor->SetActive(value);
         }
     };
-    if (n.executionDelivered)
-    {
-        destroy(n.shortcutBarrier);
-    }
     if (n.stage >= NemeaStage::BossReady)
     {
         destroy(n.coreBarrier);
-    }
-    if (n.storyCompleted)
-    {
-        destroy(n.fieldShutter);
     }
     scene.Clear<Enemy>();
     scene.Clear<Projectile>();
@@ -321,8 +485,7 @@ void GameWorld::PlaceNemeaActors()
     {
         const bool story = !n.storyCompleted;
         if ((camp == RuinsCamp && story && ruinsCleared) ||
-            (camp == ArchiveCamp && story && (n.originalHeld || n.originalDelivered)) ||
-            (camp == FieldCamp && story))
+            (camp == ArchiveCamp && story && (n.originalHeld || n.originalDelivered)))
         {
             continue;
         }
@@ -433,9 +596,10 @@ bool GameWorld::StepWalker(ActorId actor, NemeaWalker& walker, float speed, floa
 void GameWorld::UpdateNemeaWalkers(float dt)
 {
     auto& n = nemea;
-    StepWalker(n.arin, n.arinWalk, 1.7f, dt);
-    StepWalker(n.rook, n.rookWalk, 1.7f, dt);
-    StepWalker(n.picoBot, n.picoWalk, 2.1f, dt);
+    // Distances are long on the open map; NPCs walk a little slower than Liv (about 3.3).
+    StepWalker(n.arin, n.arinWalk, 2.4f, dt);
+    StepWalker(n.rook, n.rookWalk, 2.4f, dt);
+    StepWalker(n.picoBot, n.picoWalk, 2.6f, dt);
 }
 
 void GameWorld::UpdateNemea(float dt)
@@ -467,6 +631,14 @@ void GameWorld::UpdateNemea(float dt)
                 return;
             case NemeaPending::Wave:
                 StartWave();
+                break;
+            case NemeaPending::Shop:
+                if (NemeaShopAvailable())
+                {
+                    view = View::Shop;
+                    firing = false;
+                    return;
+                }
                 break;
             default:
                 break;
@@ -555,16 +727,11 @@ void GameWorld::UpdateNemea(float dt)
 void GameWorld::ExecutionDelivered()
 {
     auto& n = nemea;
-    if (auto* barrier = scene.Find(n.shortcutBarrier))
-    {
-        barrier->Destroy();
-        n.shortcutBarrier = InvalidActor;
-        Notify(L"로크가 신호선을 고쳤습니다 · 거점과 보관소를 잇는 지름길이 열렸습니다.");
-    }
     if (!n.shopOpen)
     {
         n.shopOpen = true;
         Radio(Story::NemeaStatShopReady);
+        Notify(L"로크의 정비대 개방 · 로크와 대화하거나 거점 정비대에서 스탯을 강화하세요.");
     }
     NemeaHistory(n.executionByPlayer ? L"피코의 실행 기록 상자를 직접 옮겨 아린에게 전달했다."
                                      : L"피코가 실행 기록 상자를 아린에게 무사히 전달했다.");
@@ -755,6 +922,11 @@ void GameWorld::InteractNemea(const Prop& prop)
                 Say(Story::RookShopReady);
                 break;
         }
+        // Rook runs the workbench: once it has power, his line leads straight into the shop.
+        if (NemeaShopAvailable())
+        {
+            n.pending = NemeaPending::Shop;
+        }
         return;
     }
     if (id == n.picoBot)
@@ -820,7 +992,8 @@ void GameWorld::InteractNemea(const Prop& prop)
         }
         else
         {
-            Notify(L"전원 연결 완료 · 거점 전력이 안정됐습니다.");
+            Notify(L"전원 연결 완료 · 로크의 정비대가 열렸습니다. 로크에게 말을 걸어 스탯을 "
+                   L"강화하세요.");
         }
         SaveProgress();
         return;
@@ -1135,7 +1308,8 @@ std::wstring GameWorld::NemeaHint() const
     const auto& n = nemea;
     if (n.storyCompleted)
     {
-        return L"일반 몬스터는 다시 나타납니다. 고철로 로크의 정비대에서 영구 강화하세요.";
+        return L"황야의 기계는 다시 나타납니다. 고철을 모아 로크에게 말을 걸면 영구 강화할 수 "
+               L"있습니다.";
     }
     if (n.stage >= NemeaStage::BossReady)
     {
@@ -1145,7 +1319,8 @@ std::wstring GameWorld::NemeaHint() const
     {
         return L"세 사람이 분석대에 모이고 주변이 안전하면 분석이 진행됩니다.";
     }
-    return L"두 기록은 어느 순서로 모아도 됩니다. 피코의 상자는 직접 옮길 수도 있습니다.";
+    return L"두 기록은 어느 순서로 모아도 됩니다. 지도(M)에서 방문한 구역을 누르면 빠르게 "
+           L"이동합니다.";
 }
 
 std::wstring GameWorld::NemeaTutorialText() const

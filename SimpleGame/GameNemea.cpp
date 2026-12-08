@@ -278,14 +278,9 @@ void Game::DrawNemeaWorld()
         canvas.Ellipse(p, blast.radius * CircleX * zoom * grow,
                        blast.radius * CircleY * zoom * grow, White.Fade(.6f * a), false, 3 * zoom);
     }
-    // Closed seals read as energy barriers, not only as ruined walls.
-    for (ActorId id : {n.shortcutBarrier, n.coreBarrier, n.fieldShutter})
+    // The closed bridge seal reads as an energy barrier, not only as a ruined wall.
+    if (const auto* barrier = world.scene.Find<Prop>(n.coreBarrier); barrier && InView(*barrier))
     {
-        const auto* barrier = world.scene.Find<Prop>(id);
-        if (!barrier || !InView(*barrier))
-        {
-            continue;
-        }
         const float half = barrier->Width() * .5f;
         const float glow = .45f + .25f * std::sin(world.time * 3 + barrier->Position().x);
         for (float z : {18.f, 42.f, 66.f})
@@ -313,6 +308,15 @@ void Game::DrawNemeaWorld()
         {
             const Vec2 label = P(pico->Position(), 70);
             WorldText(label.x, label.y, L"운반 보류", 12, Gold);
+        }
+    }
+    // Rook's workbench is easy to miss on the open map: label it while the shop can be used.
+    if (world.NemeaShopAvailable())
+    {
+        if (const auto* bench = world.scene.Find<Prop>(n.workbench); bench && InView(*bench))
+        {
+            const Vec2 label = P(bench->Position(), 78);
+            WorldText(label.x, label.y, L"정비대 · 스탯 강화", 12, Gold);
         }
     }
     if (n.storyCompleted && !n.wave.active)

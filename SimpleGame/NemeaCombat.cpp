@@ -45,29 +45,43 @@ namespace
         using K = EnemyKind;
         static const std::vector<CampMember> camps[CampCount] = {
             // RuinsCamp: around the stopped Pico
-            {{K::ShardCrawler, {24.5f, -2.f}},
-             {K::ShardCrawler, {29.5f, -1.5f}},
-             {K::ShardCrawler, {25.f, -7.f}}},
+            {{K::ShardCrawler, {47.f, -7.f}},
+             {K::ShardCrawler, {52.f, -6.5f}},
+             {K::ShardCrawler, {47.5f, -12.f}}},
             // ArchiveCamp: the archive yard in front of the reading terminal
-            {{K::ShardCrawler, {8.5f, -25.f}},
-             {K::ShardCrawler, {12.f, -24.5f}},
-             {K::EchoGunner, {12.5f, -33.f}}},
-            // CoreYardCamp: the wide yard before the core gate
-            {{K::BreachRam, {-1.f, -29.f}}, {K::SealEmitter, {2.f, -32.5f}}},
-            // OuterCamp: ruins road and the eastern ruins
-            {{K::BreachRam, {19.f, -7.f}},
-             {K::ShardCrawler, {31.f, 4.f}},
-             {K::ShardCrawler, {33.f, 5.5f}},
-             {K::SealEmitter, {22.f, 5.f}},
-             {K::EchoGunner, {17.f, 6.f}}},
-            // FieldCamp: opens with the boss
-            {{K::ShardCrawler, {20.f, 16.f}},
-             {K::ShardCrawler, {22.f, 18.f}},
-             {K::ShardCrawler, {29.f, 22.f}},
-             {K::EchoGunner, {33.f, 17.f}},
-             {K::EchoGunner, {18.f, 21.f}},
-             {K::BreachRam, {26.f, 19.f}},
-             {K::SealEmitter, {31.f, 20.f}}},
+            {{K::ShardCrawler, {12.f, -50.f}},
+             {K::ShardCrawler, {15.5f, -49.5f}},
+             {K::EchoGunner, {16.f, -58.f}}},
+            // CoreYardCamp: the wide ground before the core bridge
+            {{K::BreachRam, {-37.f, -57.f}}, {K::SealEmitter, {-43.f, -59.f}}},
+            // OuterCamp: wilderness between the camp and the field
+            {{K::BreachRam, {20.f, 12.f}},
+             {K::ShardCrawler, {26.f, 18.f}},
+             {K::ShardCrawler, {28.f, 19.f}},
+             {K::SealEmitter, {23.f, 19.f}},
+             {K::EchoGunner, {19.f, 17.f}}},
+            // FieldCamp: the south-east field
+            {{K::ShardCrawler, {34.f, 39.f}},
+             {K::ShardCrawler, {36.f, 41.f}},
+             {K::ShardCrawler, {43.f, 45.f}},
+             {K::EchoGunner, {47.f, 40.f}},
+             {K::EchoGunner, {32.f, 44.f}},
+             {K::BreachRam, {40.f, 42.f}},
+             {K::SealEmitter, {45.f, 43.f}}},
+            // WestCamp: western wilderness
+            {{K::ShardCrawler, {-26.f, -12.f}},
+             {K::ShardCrawler, {-24.f, -15.f}},
+             {K::EchoGunner, {-29.f, -17.f}}},
+            // NorthCamp: between the ruins and the archive
+            {{K::BreachRam, {32.f, -32.f}},
+             {K::EchoGunner, {36.f, -36.f}},
+             {K::ShardCrawler, {35.f, -31.f}},
+             {K::ShardCrawler, {31.f, -35.f}}},
+            // SouthCamp: southern wilderness
+            {{K::ShardCrawler, {-14.f, 28.f}},
+             {K::ShardCrawler, {-11.f, 31.f}},
+             {K::SealEmitter, {-16.f, 33.f}},
+             {K::EchoGunner, {-12.f, 35.f}}},
         };
         return camps[camp];
     }
@@ -591,21 +605,15 @@ void GameWorld::DefeatNemeaBoss(const Enemy& boss)
     Prop wreck(PropKind::Rock, boss.Position(), 2.4f, 2.4f, 90, 0, false);
     wreck.modelBinding = "Enemy.SealGuardian";
     n.wreck = Spawn(wreck).Id();
-    if (auto* shutter = scene.Find(n.fieldShutter))
-    {
-        shutter->Destroy();
-        n.fieldShutter = InvalidActor;
-    }
     SendWalker(n.arin, n.arinWalk, n.arinCampSpot);
     SendWalker(n.rook, n.rookWalk, n.rookBeaconSpot);
     SendWalker(n.picoBot, n.picoWalk, n.picoCampSpot);
     Radio(Story::NemeaBossDefeated);
-    Notify(L"스토리 완료 · 봉쇄 해제 · 자유 탐험과 중계기 웨이브가 열렸습니다.");
+    Notify(L"스토리 완료 · 자유 탐험과 중계기 웨이브가 열렸습니다. 로크에게서 스탯을 강화하세요.");
     NemeaHistory(L"봉쇄 수호자를 쓰러뜨렸다. 아린이 원본 조항을 적용해 현지 봉쇄가 풀렸다.");
     monitoring.Record(time, "nemea_story_completed", L"봉쇄 수호자 처치 · 스토리 완료", Core,
                       InvalidActor, "success");
     bossCheckpoint.reset();
-    SpawnNemeaCamp(FieldCamp);
     n.respawn.fill(0);
     SaveProgress();
 }
@@ -625,7 +633,8 @@ void GameWorld::UpdateNemeaSpawns(float dt)
     };
     for (int camp = 0; camp < CampCount; ++camp)
     {
-        const bool allowed = n.storyCompleted || camp == CoreYardCamp || camp == OuterCamp;
+        // Cleared story camps stay quiet so NPC work is not undone; the wilderness refills.
+        const bool allowed = n.storyCompleted || (camp != RuinsCamp && camp != ArchiveCamp);
         if (!allowed)
         {
             continue;
@@ -722,8 +731,13 @@ void GameWorld::SpawnWaveGroup()
                                        EnemyKind::BreachRam, EnemyKind::SealEmitter};
     int counts[4] = {};
     int total = 0;
+    // Caps apply to wave enemies; resident camps elsewhere on the open map do not count.
     for (const auto& enemy : scene.Actors<Enemy>())
     {
+        if (enemy.camp != WaveCamp)
+        {
+            continue;
+        }
         ++total;
         for (int k = 1; k < 4; ++k)
         {

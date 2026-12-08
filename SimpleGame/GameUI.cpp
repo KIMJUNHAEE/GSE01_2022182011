@@ -735,7 +735,9 @@ void Game::MapScreen()
     Diamond(canvas, {x + 46, y + 88}, 6, Accent);
     canvas.Text(x + 60, TextTop(y + 88, 15), world.ObjectiveText(), 15, Text, true);
     const bool travel = world.CanFastTravel();
-    const std::wstring status = travel ? L"빠른 이동 가능  ·  방문한 마을을 클릭하세요"
+    const std::wstring status = travel && !elysium ? L"빠른 이동 가능  ·  방문한 구역을 클릭하세요"
+                                : travel           ? L"빠른 이동 가능  ·  방문한 마을을 클릭하세요"
+                                : !elysium ? L"보스전·웨이브 중에는 빠른 이동을 쓸 수 없습니다"
                                 : world.phase == ChapterPhase::Restoring
                                     ? L"빠른 이동 잠김  ·  마을을 가동하면 열립니다"
                                     : L"지금 단계에서는 빠른 이동을 쓸 수 없습니다";
@@ -862,9 +864,14 @@ void Game::Title()
     const float ex = button.x + button.w - 24 - ew;
     RoundRect(canvas, ex, mid - 12, ew, 24, 6, Ink.Fade(.85f));
     canvas.Text(ex + 8, TextTop(mid, 12), L"ENTER", 12, Accent, true);
-    if (!world.Started() && GameWorld::HasSaveFile())
+    if (!world.Started())
     {
-        Hint(canvas, 108, 658, L"C", L"네메아 저장 이어하기", 13, Accent);
+        float sx = 108;
+        if (GameWorld::HasSaveFile())
+        {
+            sx += Hint(canvas, sx, 658, L"C", L"네메아 저장 이어하기", 13, Accent) + 22;
+        }
+        Hint(canvas, sx, 658, L"2", L"네메아 바로 시작 (디버그)", 13, Dim);
     }
 
     float hx = 108;

@@ -394,6 +394,11 @@ void Game::KeyTitle(unsigned char key)
         world.Start();
         OnWorldReplaced(true);
     }
+    // Debug shortcut: skip 엘리시움 and start 네메아 fresh, as if Liv had just departed.
+    if (key == '2' && !world.Started())
+    {
+        BeginWorld(GameWorld(world.mapSeed ^ 0x6ac1e581u, 1));
+    }
     if (key == KeyCode::Escape)
     {
         exitRequested = true;
@@ -704,8 +709,8 @@ void Game::Map(float x, float y, float w, float h, bool full)
                     .95f);
         if (district.kind == hovered)
         {
-            color = travel && world.HasVisitedVillage(hovered) ? Ui::Accent.Fade(.45f)
-                                                               : Ui::Info.Fade(.35f);
+            color = travel && world.CanFastTravelTo(hovered) ? Ui::Accent.Fade(.45f)
+                                                             : Ui::Info.Fade(.35f);
         }
         canvas.Quad(point({district.x0 - .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y0 - .5f}),
@@ -737,6 +742,13 @@ void Game::Map(float x, float y, float w, float h, bool full)
     else
     {
         diamond(point(world.Objective()), 9, Ui::Accent);
+        if (world.NemeaShopAvailable())
+        {
+            if (const auto* bench = world.scene.Find(world.nemea.workbench))
+            {
+                diamond(point(bench->Position()), 6, Ui::Health);
+            }
+        }
         if (world.nemea.storyCompleted)
         {
             if (const auto* relay = world.scene.Find(world.nemea.waveRelay))
@@ -769,7 +781,7 @@ void Game::Map(float x, float y, float w, float h, bool full)
     if (world.planetIndex != 0)
     {
         static const wchar_t* zones[] = {L"탐사 거점", L"외곽 유적", L"기록 보관소", L"신호 중심부",
-                                         L"남쪽 들판"};
+                                         L"동남쪽 들판"};
         for (const auto& district : world.districts)
         {
             if (district.kind < 0 || district.kind >= NemeaRules::ZoneCount)
@@ -779,9 +791,14 @@ void Game::Map(float x, float y, float w, float h, bool full)
             const Vec2 v =
                 point({(district.x0 + district.x1) * .5f, (district.y0 + district.y1) * .5f});
             const bool locked =
-                (district.kind == NemeaRules::Core && world.nemea.stage < NemeaStage::BossReady) ||
-                (district.kind == NemeaRules::Field && !world.nemea.storyCompleted);
+                district.kind == NemeaRules::Core && world.nemea.stage < NemeaStage::BossReady;
             const std::wstring name = zones[district.kind];
+            if (travel && world.CanFastTravelTo(district.kind))
+            {
+                const Vec2 icon = v + Vec2{0, -16};
+                canvas.Ellipse(icon, 10, 10, Ui::Ink.Fade(.9f));
+                Ui::Diamond(canvas, icon, 5, district.kind == hovered ? Ui::Text : Ui::Accent);
+            }
             const float bw = canvas.Measure(name, 13, true) + 20;
             Ui::RoundRect(canvas, v.x - bw * .5f, v.y - 4, bw, locked ? 40.f : 24.f, 8,
                           Ui::Ink.Fade(.78f));

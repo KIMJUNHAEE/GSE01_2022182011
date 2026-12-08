@@ -90,6 +90,12 @@ bool GameWorld::SaveProgress() const
         out << "waveBriefed " << int(n.waveBriefed) << '\n';
         out << "waveRound " << n.wave.round << '\n';
         out << "waveCleared " << n.wave.cleared << '\n';
+        int visited = 0;
+        for (int zone = 0; zone < NemeaRules::ZoneCount; ++zone)
+        {
+            visited |= visitedVillages[zone] ? 1 << zone : 0;
+        }
+        out << "visited " << visited << '\n';
         for (const auto& line : n.history)
         {
             out << "history " << Hex(line) << '\n';
@@ -194,6 +200,11 @@ bool GameWorld::LoadProgress(GameWorld& target)
     n.waveBriefed = flag("waveBriefed");
     n.wave.round = get("waveRound", 0, 1 << 20);
     n.wave.cleared = get("waveCleared", 0, 1 << 20);
+    const int visited = get("visited", 1, (1 << NemeaRules::ZoneCount) - 1);
+    for (int zone = 0; zone < NemeaRules::ZoneCount; ++zone)
+    {
+        world.visitedVillages[zone] = (visited >> zone) & 1;
+    }
     if (n.storyCompleted)
     {
         n.stage = NemeaStage::Complete;
