@@ -38,18 +38,30 @@
         </section>
 
         <div class="split">
-            <section class="panel">
-                <div class="section-head"><div><p class="eyebrow">CHAPTER</p><h2>챕터 진행</h2></div><span id="phase-badge" class="badge">—</span></div>
+            <section class="panel" id="chapter-panel">
+                <div class="section-head"><div><p class="eyebrow">CHAPTER · 엘리시움</p><h2>챕터 진행</h2></div><span id="phase-badge" class="badge">—</span></div>
                 <div id="survival" class="survival hidden"><div class="survival-head"><span id="survival-label">도약 충전까지 생존</span><strong id="survival-time">—</strong></div><div class="bar"><i id="survival-bar"></i></div></div>
                 <div id="projects" class="projects"><p class="empty">진행 데이터가 없습니다.</p></div>
                 <dl id="player-dl"></dl>
+            </section>
+            <!-- Planet 2. Shown instead of the Elysium chapter while the game sends a nemea block. -->
+            <section class="panel hidden" id="nemea-panel">
+                <div class="section-head"><div><p class="eyebrow">CHAPTER · 네메아</p><h2>남겨진 문장</h2></div><span id="nemea-stage" class="badge">—</span></div>
+                <div id="nemea-steps" class="chips stages"></div>
+                <div id="nemea-bar" class="survival hidden"><div class="survival-head"><span id="nemea-bar-label">—</span><strong id="nemea-bar-value">—</strong></div><div class="bar"><i id="nemea-bar-fill"></i></div></div>
+                <p id="nemea-progress" class="hint"></p>
+                <dl id="nemea-dl"></dl>
+                <h3>로크의 스탯 상점</h3>
+                <div id="nemea-shop" class="projects"></div>
+                <h3>캠프 현황 <small>(스토리 캠프는 보스 처치 전까지 재생성 안 함)</small></h3>
+                <div id="nemea-camps" class="camps"></div>
             </section>
             <section class="panel">
                 <div class="section-head"><div><p class="eyebrow">STORY</p><h2>스토리 · 대사</h2></div></div>
                 <div class="speech"><span class="speech-kind">무전</span><div><strong id="radio-speaker">—</strong><p id="radio-text" class="muted">재생 중인 무전이 없습니다.</p></div><small id="radio-queue"></small></div>
                 <div class="speech"><span class="speech-kind talk">대화</span><div><strong id="dialogue-speaker">—</strong><p id="dialogue-text" class="muted">열린 대화가 없습니다.</p></div></div>
                 <dl id="story-dl"></dl>
-                <h3>방문한 마을</h3>
+                <h3>방문한 마을 · 구역</h3>
                 <div id="visited" class="chips"></div>
             </section>
         </div>
@@ -75,7 +87,7 @@
         </section>
 
         <section class="panel">
-            <div class="section-head"><div><p class="eyebrow">LIVE MAP</p><h2>배치 현황</h2></div><span class="legend">● 플레이어　<span class="npc-dot">● NPC</span>　<span class="mob-dot">● 몹</span></span></div>
+            <div class="section-head"><div><p class="eyebrow">LIVE MAP</p><h2>배치 현황</h2></div><span class="legend">● 플레이어　<span class="npc-dot">● NPC</span>　<span class="mob-dot">● 몹</span>　<span class="elite-dot">● 정예·보스</span></span></div>
             <svg id="world-map" viewBox="-12 -19 35 27" role="img" aria-label="지역과 액터의 실제 월드 위치"></svg>
             <p class="hint">월드 좌표 기준 평면도 · 점에 마우스를 올리면 이름 표시 · 비활성 개체는 흐리게 표시</p>
         </section>
