@@ -153,6 +153,21 @@ void Game::DrawTile(Vec2 p, int tile)
     {
         floor = Color(hash % 5 == 0 ? 0x303d39 : 0x27332f);
     }
+    else if (tile == 7)
+    {
+        // 네메아 outer ruins: blue-gray stone with moss.
+        floor = Color(hash % 5 == 0 ? 0x34433f : hash % 3 == 0 ? 0x3a4652 : 0x323e4a);
+    }
+    else if (tile == 8)
+    {
+        // Archive paving: pale slabs.
+        floor = Color(hash % 4 == 0 ? 0x4a5462 : 0x434d5a);
+    }
+    else if (tile == 9)
+    {
+        // Signal core: dark plum stone.
+        floor = Color(hash % 5 == 0 ? 0x3e3646 : 0x352f3e);
+    }
     Vec2 a = P(p + Vec2{-.5f, -.5f}), b = P(p + Vec2{.5f, -.5f}), c = P(p + Vec2{.5f, .5f}),
          d = P(p + Vec2{-.5f, .5f});
     Vec2 drop = {0, 42 * zoom};
@@ -550,6 +565,10 @@ void Game::WorldScene()
     if (modelRenderer)
     {
         modelRenderer->EndWorld();
+    }
+    if (world.planetIndex != 0)
+    {
+        DrawNemeaWorld();
     }
     const auto& recovery = world.planet.recovery;
     const auto* pump = world.scene.Find<Prop>(recovery.pump);

@@ -320,7 +320,8 @@ void Game::UpdateModelBindings()
     size_t residents = 0, couriers = 0;
     for (const auto& prop : world.scene.Actors<Prop>())
     {
-        if (prop.kind == PropKind::Citizen)
+        // 네메아 NPCs are citizens with their own single-mesh model instead of an NPC preset.
+        if (prop.kind == PropKind::Citizen && prop.modelBinding.empty())
         {
             auto resident = world.planet.residents.find(prop.Id());
             const bool story =
@@ -358,7 +359,9 @@ void Game::UpdateModelBindings()
     std::map<EnemyKind, size_t> enemyVariants;
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
-        const char* kind = enemy.kind == EnemyKind::Sentry ? "Sentry" : "Drone";
+        static const char* kinds[] = {"Drone",     "Sentry",      "ShardCrawler", "EchoGunner",
+                                      "BreachRam", "SealEmitter", "SealGuardian"};
+        const char* kind = kinds[(int)enemy.kind];
         const float size = 1.1f;
         // Do not use ActorId modulo: enemy IDs advance by two because each owns a warning actor.
         bind(enemy, "Enemy." + std::string(kind), enemyVariants[enemy.kind]++, size, size);
@@ -479,7 +482,8 @@ void Game::Draw(const ModelActor& actor)
         {
             DrawCitizenIndicators(*prop);
         }
-        if (enemy)
+        // The boss shows its health in the HUD bar instead.
+        if (enemy && enemy->kind != EnemyKind::SealGuardian)
         {
             const auto& asset = *actor.parts.front().asset;
             const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;

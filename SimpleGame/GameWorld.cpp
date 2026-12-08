@@ -39,9 +39,9 @@ GameWorld::GameWorld(uint32_t seed, int destination) : planetIndex(destination)
     }
     else
     {
-        GenerateRuins();
+        GenerateNemea();
     }
-    std::wstring summary = L"유적 행성 착륙지 생성 완료";
+    std::wstring summary = L"네메아 생성 완료 · 탐사 거점 / 외곽 유적 / 기록 보관소 / 신호 중심부";
     if (planetIndex == 0)
     {
         using namespace PlanetRules;
@@ -116,7 +116,7 @@ void GameWorld::Start()
         monitoring.Record(time, "exploration_started", L"리브가 탐사를 시작했습니다.", 0);
         Notify(planetIndex == 0
                    ? L"세 마을을 복구하자. TAB 의뢰 전환 · Space 회피 · H 비상 보급"
-                   : L"유적 행성 도착 · 문양에 반응하는 유적 신호를 찾아 E로 조사하세요.");
+                   : L"네메아 도착 · 탐사 거점의 아린과 대화하세요. J 일지 · E 상호작용");
         Radio(planetIndex == 0 ? Story::ArrivalRadio : Story::RuinsArrivalRadio);
         trail.clear();
         trail.push_back(CaptainPosition());
@@ -171,6 +171,10 @@ void GameWorld::Update(float dt)
     if (view == View::Explore && planetIndex == 0)
     {
         UpdatePlanet(dt);
+    }
+    else if (view == View::Explore)
+    {
+        UpdateNemea(dt);
     }
     // Visual child actors sample the final NPC/enemy positions of this frame, not the previous one.
     scene.Update(dt);
@@ -280,6 +284,53 @@ void GameWorld::UpdateNearby()
     float best = 1.8f;
     int bestPriority = -1;
     ActorId ship = InvalidActor;
+    if (planetIndex != 0)
+    {
+        for (const auto& p : scene.Actors<Prop>())
+        {
+            if (p.kind == PropKind::Ship)
+            {
+                if (Distance(PlayerPosition(), ShipBoardingPosition()) <
+                    PlanetRules::NomadBoardingReach)
+                {
+                    ship = p.Id();
+                }
+                continue;
+            }
+            if (!IsNemeaInteractable(p.Id()))
+            {
+                continue;
+            }
+            Vec2 delta = PlayerPosition() - p.Position();
+            if (p.BlocksNavigation())
+            {
+                // Measure from the edge so a terminal can be used from any side.
+                delta = {(std::max)(0.f, std::abs(delta.x) - p.Width() * .5f),
+                         (std::max)(0.f, std::abs(delta.y) - p.Depth() * .5f)};
+            }
+            const float d = Length(delta);
+            const int priority = p.Id() == nemea.recordCase    ? 2
+                                 : p.kind == PropKind::Citizen ? 1
+                                                               : 0;
+            if (d < 1.5f && (priority > bestPriority || (priority == bestPriority && d < best)))
+            {
+                best = d;
+                bestPriority = priority;
+                nearby = p.Id();
+            }
+        }
+        if (nearby == InvalidActor)
+        {
+            nearby = ship;
+        }
+        if (nearby == InvalidActor && !walking)
+        {
+            const auto* captain = scene.Find(captainId);
+            captainNearby = captain && captain->IsActive() &&
+                            Distance(PlayerPosition(), captain->Position()) < 1.5f;
+        }
+        return;
+    }
     for (const auto& p : scene.Actors<Prop>())
     {
         const bool facility = p.Id() == planet.recovery.pump || p.Id() == planet.garden.bed ||
@@ -392,9 +443,10 @@ void GameWorld::TalkToKael()
     std::wstring line;
     if (planetIndex != 0)
     {
-        line = Story::KaelRuins;
+        TalkToKaelNemea();
+        return;
     }
-    else if (CaptainAtShip())
+    if (CaptainAtShip())
     {
         line = Story::KaelBusy;
     }
@@ -596,7 +648,7 @@ void GameWorld::Interact()
     const Prop& p = *target;
     if (planetIndex != 0)
     {
-        Say(p.kind == PropKind::Core ? Story::RuinsCore : Story::RuinsShip);
+        InteractNemea(p);
         return;
     }
     if (p.Id() == planet.harbor.carrier)
@@ -815,7 +867,7 @@ Vec2 GameWorld::Objective() const
 {
     if (planetIndex != 0)
     {
-        return CorePosition();
+        return NemeaObjective();
     }
     if (phase == ChapterPhase::Warning || phase == ChapterPhase::Survival)
     {
@@ -845,7 +897,7 @@ std::wstring GameWorld::ObjectiveText() const
 {
     if (planetIndex != 0)
     {
-        return L"유적 신호를 찾아 E로 조사하기";
+        return NemeaObjectiveText();
     }
     if (phase == ChapterPhase::Warning)
     {
@@ -891,7 +943,7 @@ std::wstring GameWorld::NearbyText() const
     const Prop& p = *target;
     if (planetIndex != 0)
     {
-        return L"유적 신호 조사";
+        return NemeaNearbyText(p);
     }
     if (p.Id() == planet.harbor.carrier)
     {
@@ -943,5 +995,12 @@ std::wstring GameWorld::Region() const
     static const wchar_t* names[] = {L"노마드 착륙장",  L"제7 주거구역", L"정원 마을",
                                      L"흑항 교역 마을", L"첨탑 정착지",  L"마을 간 도로",
                                      L"엘리시움 황야"};
-    return planetIndex != 0 ? L"유적 행성 착륙지" : t >= 0 && t < 7 ? names[t] : L"엘리시움 변경";
+    if (planetIndex != 0)
+    {
+        static const wchar_t* zones[] = {L"탐사 거점", L"외곽 유적", L"기록 보관소", L"신호 중심부",
+                                         L"남쪽 들판"};
+        const int zone = VillageAt(PlayerPosition());
+        return zone >= 0 && zone < NemeaRules::ZoneCount ? zones[zone] : L"연결 통로";
+    }
+    return t >= 0 && t < 7 ? names[t] : L"엘리시움 변경";
 }

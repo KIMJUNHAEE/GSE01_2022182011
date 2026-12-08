@@ -17,13 +17,13 @@ namespace
 {
     std::wstring PlanetName(int planetIndex)
     {
-        return planetIndex == 0 ? L"ELYSIUM" : L"VESTIGE";
+        return planetIndex == 0 ? L"ELYSIUM" : L"NEMEA";
     }
 
     std::wstring ChapterLabel(int planetIndex)
     {
         return planetIndex == 0 ? L"CHAPTER 01  ·  아직 꺼지지 않은 별"
-                                : L"CHAPTER 02  ·  문양의 메아리";
+                                : L"CHAPTER 02  ·  남겨진 문장";
     }
 
     // Slot icons are drawn, not glyphs, so they never depend on font coverage.
@@ -118,6 +118,20 @@ void Game::Portrait(float x, float y, float w, float h, PortraitKind kind, float
         canvas.Ellipse(p, w * .32f, h * .18f, WorldPalette::Teal.Fade(.55f), false);
         Marker(p, WorldPalette::Teal, w * .16f);
         CenterText(p.x, y + h * .78f, L"SIGNAL", 10, WorldPalette::Teal);
+        return;
+    }
+    if (kind >= PortraitKind::Arin)
+    {
+        // Transparent 3/4-body art: crop the upper body around the head, over a dark backdrop.
+        const int index = int(kind) - int(PortraitKind::Arin);
+        canvas.Rect(x, y, w, h, Color(0x1b2a35, opacity));
+        const float imageAspect = 1086.f / 1448.f;
+        const float cropWidth = .66f;
+        const float cropHeight = (std::min)(.98f, cropWidth * imageAspect / (w / h));
+        const float centerU = index == 2 ? .55f : .5f;
+        canvas.TextureRegion(nemeaPortraits[index], x, y, w, h, centerU - cropWidth * .5f,
+                             .995f - cropHeight, centerU + cropWidth * .5f, .995f,
+                             Color(0xffffff, opacity));
         return;
     }
     if (kind >= PortraitKind::Sera)
@@ -220,6 +234,25 @@ Game::PortraitKind Game::SpeakerPortrait(const std::wstring& speaker) const
         speaker.find(L"문패") != std::wstring::npos)
     {
         return PortraitKind::Signal;
+    }
+    if (world.planetIndex != 0)
+    {
+        if (speaker == L"아린")
+        {
+            return PortraitKind::Arin;
+        }
+        if (speaker == L"로크")
+        {
+            return PortraitKind::Rook;
+        }
+        if (speaker == L"피코")
+        {
+            return PortraitKind::Pico;
+        }
+        if (speaker == L"문지기" || speaker == L"단말" || speaker == L"미확인 신호")
+        {
+            return PortraitKind::Signal;
+        }
     }
     if (world.planetIndex == 0)
     {
@@ -829,6 +862,10 @@ void Game::Title()
     const float ex = button.x + button.w - 24 - ew;
     RoundRect(canvas, ex, mid - 12, ew, 24, 6, Ink.Fade(.85f));
     canvas.Text(ex + 8, TextTop(mid, 12), L"ENTER", 12, Accent, true);
+    if (!world.Started() && GameWorld::HasSaveFile())
+    {
+        Hint(canvas, 108, 658, L"C", L"네메아 저장 이어하기", 13, Accent);
+    }
 
     float hx = 108;
     for (const auto& item : std::vector<HintItem>{
@@ -847,6 +884,11 @@ void Game::Title()
 
 void Game::Ending()
 {
+    if (world.planetIndex != 0)
+    {
+        NemeaEnding();
+        return;
+    }
     const float x = 340, y = 140, w = 760, h = 620;
     Modal(canvas, x, y, w, h, .6f);
     Center(canvas, 720, y + 48, L"CHAPTER 01 COMPLETE", 14, Accent, true);
@@ -898,9 +940,10 @@ void Game::Defeat()
     Center(canvas, 720, y + 40, L"탐사 중단", 14, Danger, true);
     Center(canvas, 720, y + 72, L"여정은 아직 끝나지 않았다", 28, Text, true);
 
-    const std::wstring chips[] = {L"Lv." + std::to_wstring(world.stats.level),
-                                  L"처치 " + std::to_wstring(world.kills),
-                                  L"복구 " + std::to_wstring(world.RestoredCount()) + L" / 3"};
+    const std::wstring chips[] = {
+        L"Lv." + std::to_wstring(world.stats.level), L"처치 " + std::to_wstring(world.kills),
+        world.planetIndex != 0 ? L"기록 " + std::to_wstring(world.NemeaModulesDelivered()) + L" / 2"
+                               : L"복구 " + std::to_wstring(world.RestoredCount()) + L" / 3"};
     float total = 0;
     for (const auto& chip : chips)
     {
@@ -914,6 +957,8 @@ void Game::Defeat()
 
     const bool survival =
         world.phase == ChapterPhase::Survival || world.phase == ChapterPhase::Warning;
+    const bool nemea = world.planetIndex != 0;
+    const bool boss = world.BossFightActive();
 
     struct Row
     {
@@ -921,13 +966,28 @@ void Game::Defeat()
         bool primary;
     };
 
-    const Row rows[] = {
-        {L"R", survival ? L"생존전 재도전" : L"같은 지형에서 다시",
-         survival ? L"복구와 준비는 그대로, 생존전 진입 직전으로" : L"레벨과 아이템은 초기화됩니다",
-         true},
-        {L"N", L"새로운 지형으로 시작", L"랜덤 지형을 새로 만듭니다", false},
-        {L"ESC", L"종료", L"", false},
-    };
+    std::vector<Row> rows;
+    if (boss)
+    {
+        rows = {{L"R", L"보스전 재도전", L"협업·분석·구매는 그대로, 보스 직전으로", true},
+                {L"C", L"거점으로 돌아가기", L"정비대에서 준비한 뒤 다시 도전", false}};
+    }
+    else if (nemea)
+    {
+        rows = {{L"R", L"거점에서 다시 출발",
+                 world.WaveRunning() ? L"웨이브는 보상 없이 종료됩니다"
+                                     : L"스토리·구매·성장은 그대로 유지됩니다",
+                 true}};
+    }
+    else
+    {
+        rows = {{L"R", survival ? L"생존전 재도전" : L"같은 지형에서 다시",
+                 survival ? L"복구와 준비는 그대로, 생존전 진입 직전으로"
+                          : L"레벨과 아이템은 초기화됩니다",
+                 true},
+                {L"N", L"새로운 지형으로 시작", L"랜덤 지형을 새로 만듭니다", false}};
+    }
+    rows.push_back({L"ESC", L"종료", L"", false});
     float ry = y + 186;
     for (const auto& row : rows)
     {

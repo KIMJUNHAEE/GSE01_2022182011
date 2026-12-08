@@ -83,6 +83,11 @@ void Game::DrawEnemy(const Enemy& enemy)
 
 void Game::DrawEnemyWarning(const Enemy& enemy)
 {
+    if (IsNemeaEnemy(enemy.kind))
+    {
+        DrawNemeaWarning(enemy);
+        return;
+    }
     if (enemy.windup <= 0)
     {
         return;

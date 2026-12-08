@@ -1,8 +1,8 @@
 # 네메아 모델과 애니메이션
 
 두 번째 행성 제작 설정의 신규 등장인물, 적, 문지기 단말을 Blender로 제작했다. 리브·카엘과
-일반 조사팀은 기존 모델을 재사용한다. 신규 파일은 제작과 로더 검증 단계이며 네메아의
-스폰, 전투 AI, 보스전, 퀘스트 상태는 별도 게임 구현에서 연결한다.
+일반 조사팀은 기존 모델을 재사용한다. 2026-12-08 `feat/planet2-nemea`에서 게임에 연결했다
+(아래 '게임 연결 현황', 빌드·실행 검증 전).
 
 | 대상 | GLB 식별자 | 삼각형 | 주요 클립 |
 |---|---|---:|---|
@@ -86,3 +86,19 @@ HUD·메뉴의 `GameUI.cpp`, `ChapterUI.cpp`, `UiKit.h`는 기존 UI 담당 범�
 지오메트리·가중치·내장 텍스처·리그·필수 애니메이션 클립을 정적 검사했다.
 추가로 제작 스크립트의 Python 구문, 모델·Blender 원본 경로, 인물 이미지의 컨테이너 헤더를
 확인했다. 이는 C++ 로더·GPU 렌더링·게임플레이 검증 결과를 대신하지 않는다.
+
+## 게임 연결 현황 (2026-12-08, 빌드·실행 검증 전)
+
+- `ModelLibrary.cpp`가 `Data/nemea_assets.json`을 읽어 자산별 리그와 클립 반복 여부를 등록한다.
+- `Resources/LowPolyBindings.json`에 `Nemea.*`, `Enemy.*` 바인딩을 추가했다.
+  인물·적·문지기·기록 상자·기록 모듈은 위 신규 GLB를 사용한다.
+- 신규 GLB가 없는 지형 소품은 기존 RUI 저폴리 자산으로 대체했다:
+  `Nemea.Console`·`Plinth`·`Seal`·`Gate`·`Sanctum`·`Pillar`·`Boulder`·`Monolith`·`Fern`·
+  `Grass`·`Crystal`·`Rubble`·`Tree`. 전용 소품을 만들면 바인딩의 자산 ID만 바꾸면 된다.
+- 동작 연결(`GameNemea.cpp`): 적의 예고·공격 상태에 `SlashWindup/Slash`, `Aim/Fire`,
+  `Brace/Charge/Recover`, `Deploy/Discharge`, 보스의 `*Windup`과 공격 클립을 재생한다.
+  아린 `Analyze`·`ReceiveRecord`·`PresentPad`, 로크 `Repair`,
+  피코 `Warning`·`Standby`·`LiftClamps`·`Deliver`, 문지기 `Locked`/`Unlocked`(전환 클립 `Unlock`은 미사용),
+  보스 잔해 `Death`(1회)를 상황에 맞춰 사용한다. 이동은 기존 자동 걷기 동작을 따른다.
+- 인물 일러스트는 실제 PNG로 변환한 `POR_NEM_Arin/Rook/Pico_Neutral.png`를 대화 초상화로 쓴다.
+  원본 WebP 파일은 그대로 보존했다.

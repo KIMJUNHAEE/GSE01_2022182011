@@ -19,12 +19,12 @@ int PlayerStats::NextLevelExperience() const
 
 float PlayerStats::MaxHealth() const
 {
-    return 100.f + 7.f * (level - 1);
+    return 100.f + 7.f * (level - 1) + 12.f * upgrades[0];
 }
 
 float PlayerStats::Damage() const
 {
-    return 12.f + 1.8f * (level - 1) + 4.f * weaponTier;
+    return (12.f + 1.8f * (level - 1) + 4.f * weaponTier) * (1 + .08f * upgrades[1]);
 }
 
 float PlayerStats::ShotInterval() const
@@ -39,7 +39,7 @@ float PlayerStats::Range() const
 
 float PlayerStats::MoveSpeed() const
 {
-    return 155.f + .65f * (std::min)(40, level - 1);
+    return (155.f + .65f * (std::min)(40, level - 1)) * (1 + .04f * upgrades[2]);
 }
 
 float PlayerStats::PickupRange() const
@@ -150,7 +150,12 @@ void GameWorld::UpdateCombat(float dt)
     {
         texts[i].Destroy();
     }
-    if (planetIndex != 0 || phase != ChapterPhase::Restoring)
+    if (planetIndex != 0)
+    {
+        UpdateNemeaSpawns(dt);
+        return;
+    }
+    if (phase != ChapterPhase::Restoring)
     {
         return;
     }
@@ -188,6 +193,11 @@ void GameWorld::UpdateEnemies(float dt)
         }
         enemy.flash = (std::max)(0.f, enemy.flash - dt);
         enemy.cooldown = (std::max)(0.f, enemy.cooldown - dt);
+        if (IsNemeaEnemy(enemy.kind))
+        {
+            UpdateNemeaEnemy(enemy, dt);
+            continue;
+        }
         float distance = Distance(Project(enemy.Position()), Project(PlayerPosition()));
         if (enemy.windup > 0)
         {
@@ -266,7 +276,7 @@ void GameWorld::UpdateProjectiles(float dt)
             {
                 for (auto& enemy : targets)
                 {
-                    const float radius = 18;
+                    const float radius = EnemyHitRadius(enemy.kind);
                     if (enemy.health > 0 &&
                         std::find(bullet.hitTargets.begin(), bullet.hitTargets.end(), enemy.Id()) ==
                             bullet.hitTargets.end() &&
@@ -323,6 +333,11 @@ void GameWorld::DefeatEnemy(const Enemy& enemy)
                       MonitoringVillageAt(*this, enemy.Position()), enemy.Id());
     defeatEvents.push_back(enemy.Position());
     ++kills;
+    if (IsNemeaEnemy(enemy.kind))
+    {
+        DefeatNemeaEnemy(enemy);
+        return;
+    }
     stats.scrap += enemy.pursuit ? 1 : 3;
     GainExperience(8);
     AddLoot(LootKind::Soul, enemy.Position(), enemy.kind == EnemyKind::Sentry ? 30 : 20);
@@ -472,7 +487,7 @@ void GameWorld::UpdateLoot(float dt)
 
 std::wstring GameWorld::TutorialText() const
 {
-    return planetIndex != 0 ? L"WASD 이동 · E 유적 조사 · J 일지"
+    return planetIndex != 0 ? NemeaTutorialText()
            : phase == ChapterPhase::Survival
                ? L"Space 회피 · 좌클릭 사격 · H 비상 보급 · 180초 생존"
            : phase == ChapterPhase::DepartureReady

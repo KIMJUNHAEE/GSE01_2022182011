@@ -9,7 +9,12 @@ using namespace Ui;
 // Dash cooldown, scrap and supplies live in the regular HUD.
 void Game::ChapterOverlay()
 {
-    if (world.planetIndex != 0 || world.phase == ChapterPhase::Restoring)
+    if (world.planetIndex != 0)
+    {
+        NemeaOverlay();
+        return;
+    }
+    if (world.phase == ChapterPhase::Restoring)
     {
         return;
     }
@@ -59,8 +64,11 @@ void Game::UpgradeMenu()
     }
     else
     {
-        Center(canvas, 720, y + 30, L"HARBOR WORKSHOP", 13, Info, true);
-        Center(canvas, 720, y + 54, L"흑항 정비소", 26, Text, true);
+        const bool nemea = world.planetIndex != 0;
+        Center(canvas, 720, y + 30, nemea ? L"ROOK'S WORKBENCH" : L"HARBOR WORKSHOP", 13, Info,
+               true);
+        Center(canvas, 720, y + 54, nemea ? L"로크의 정비대 · 영구 강화" : L"흑항 정비소", 26, Text,
+               true);
         const std::wstring owned = L"보유 고철  " + std::to_wstring(stats.scrap);
         const float ow = canvas.Measure(owned, 14, true) + 40;
         RoundRect(canvas, 720 - ow * .5f, y + 96, ow, 28, 14, Accent.Fade(.14f));
@@ -72,15 +80,36 @@ void Game::UpgradeMenu()
     const wchar_t* perkHints[] = {L"탄환이 적 하나를 관통합니다. 지형에는 막힙니다.",
                                   L"회피 후 2초 안의 첫 사격 피해가 80% 증가합니다.",
                                   L"습득 범위 +50%, 회복 아이템 효과 +40%."};
-    const wchar_t* shopNames[] = {L"전신 회복", L"무기 강화 +1", L"비상 보급 +1"};
-    const wchar_t* shopHints[] = {L"리브의 체력을 최대로 회복합니다.",
-                                  L"공격력과 연사 속도가 오릅니다. 최대 +20.",
-                                  L"H로 사용해 체력 45% 회복. 최대 3개 휴대."};
-    // Mirrors GameWorld::BuyUpgrade so the menu shows why an option is unavailable.
-    const int costs[] = {5, 12, 8};
-    const bool maxed[] = {stats.health >= stats.MaxHealth(),
-                          stats.weaponTier >= PlayerStats::MaxWeaponTier, stats.supplies >= 3};
+    const bool nemeaShop = !perks && world.planetIndex != 0;
+    std::wstring shopNames[] = {L"전신 회복", L"무기 강화 +1", L"비상 보급 +1"};
+    std::wstring shopHints[] = {L"리브의 체력을 최대로 회복합니다.",
+                                L"공격력과 연사 속도가 오릅니다. 최대 +20.",
+                                L"H로 사용해 체력 45% 회복. 최대 3개 휴대."};
+    // Mirrors GameWorld::BuyUpgrade / BuyStat so the menu shows why an option is unavailable.
+    int costs[] = {5, 12, 8};
+    bool maxed[] = {stats.health >= stats.MaxHealth(),
+                    stats.weaponTier >= PlayerStats::MaxWeaponTier, stats.supplies >= 3};
     const wchar_t* maxedLabel[] = {L"체력 가득", L"최대 강화", L"최대 보유"};
+    if (nemeaShop)
+    {
+        // 네메아: permanent stat levels bought with scrap (NemeaRules shop table).
+        const wchar_t* names[] = {L"보호 장비 · 최대 체력", L"무기 출력 · 공격력",
+                                  L"구동부 경량화 · 이동 속도"};
+        const wchar_t* effects[] = {L"최대 체력 +12", L"공격력 +8%", L"이동 속도 +4%"};
+        for (int i = 0; i < 3; ++i)
+        {
+            const int level = stats.upgrades[i];
+            const int cap = NemeaRules::ShopMaxLevel[i];
+            shopNames[i] = std::wstring(names[i]) + L"  Lv." + std::to_wstring(level) + L" / " +
+                           std::to_wstring(cap);
+            shopHints[i] = level >= cap ? L"장비가 버틸 수 있는 한계에 도달했습니다."
+                                        : L"다음 단계: " + std::wstring(effects[i]) +
+                                              L" (영구, 사망·재실행에도 유지)";
+            costs[i] = NemeaRules::ShopCost(i, level);
+            maxed[i] = level >= cap;
+            maxedLabel[i] = L"최대 단계";
+        }
+    }
 
     // Card rows come from UiLayout, the same areas Game::Click reacts to.
     for (int i = 0; i < UiLayout::CardCount; ++i)
@@ -133,6 +162,11 @@ void Game::UpgradeMenu()
     }
     else
     {
+        if (nemeaShop)
+        {
+            Center(canvas, 720, y + h - 86, L"웨이브와 보스전 중에는 정비대를 쓸 수 없습니다.", 12,
+                   Dim);
+        }
         HintRow(canvas, 720, y + h - 52, {{L"1-3", L"구매"}, {L"ESC", L"닫기"}});
     }
 }
