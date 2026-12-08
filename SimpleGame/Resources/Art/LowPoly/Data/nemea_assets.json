@@ -1,0 +1,852 @@
+{
+  "schema_version": "1.0.0",
+  "models": [
+    {
+      "asset": {
+        "asset_id": "CH_NEM_Arin",
+        "mesh_name": "CH_NEM_Arin",
+        "category": "NEMEA",
+        "label_ko": "아린",
+        "file": "Meshes/NEM/CH_NEM_Arin.glb",
+        "vertices": 3612,
+        "triangles": 2440,
+        "bounds_blender": [
+          [
+            -0.47916,
+            -0.26584,
+            -0.0
+          ],
+          [
+            0.48612,
+            0.26883,
+            1.66067
+          ]
+        ],
+        "materials": [
+          "CH_NEM_Arin skin",
+          "CH_NEM_Arin white",
+          "CH_NEM_Arin iris",
+          "CH_NEM_Arin hair",
+          "CH_NEM_Arin lip",
+          "TOP cloth",
+          "CH_NEM_Arin dark",
+          "CH_NEM_Arin metal",
+          "TOP trim",
+          "BOTTOM cloth",
+          "FOOTWEAR trim",
+          "Nemea ivory",
+          "Nemea steel",
+          "Nemea plum",
+          "Nemea shell",
+          "Nemea teal",
+          "Nemea joint"
+        ]
+      },
+      "blend": "Source/Nemea/CH_NEM_Arin.blend",
+      "motion_source": "SK_NPC_Common",
+      "clips": [
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 1.3333,
+          "reused": true
+        },
+        {
+          "clip_id": "Turn_R_90",
+          "loop": false,
+          "duration_seconds": 1.8333,
+          "reused": true
+        },
+        {
+          "clip_id": "Turn_L_90",
+          "loop": false,
+          "duration_seconds": 1.8333,
+          "reused": true
+        },
+        {
+          "clip_id": "Run",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": true
+        },
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 2.5,
+          "reused": true
+        },
+        {
+          "clip_id": "Analyze",
+          "loop": true,
+          "duration_seconds": 2.2,
+          "reused": false
+        },
+        {
+          "clip_id": "ReceiveRecord",
+          "loop": false,
+          "duration_seconds": 1.4,
+          "reused": false
+        },
+        {
+          "clip_id": "PresentPad",
+          "loop": false,
+          "duration_seconds": 1.3,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "EN_NEM_ShardCrawler",
+        "mesh_name": "EN_NEM_ShardCrawler",
+        "category": "NEMEA",
+        "label_ko": "파편 추적자",
+        "file": "Meshes/NEM/EN_NEM_ShardCrawler.glb",
+        "vertices": 1692,
+        "triangles": 3172,
+        "bounds_blender": [
+          [
+            -0.553,
+            -0.71733,
+            0.0
+          ],
+          [
+            0.553,
+            0.45,
+            0.546
+          ]
+        ],
+        "materials": [
+          "Nemea shell",
+          "Nemea plum",
+          "Nemea joint",
+          "Nemea black",
+          "Nemea amber",
+          "Nemea red",
+          "Nemea steel"
+        ]
+      },
+      "blend": "Source/Nemea/EN_NEM_ShardCrawler.blend",
+      "motion_source": null,
+      "clips": [
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 1.5,
+          "reused": false
+        },
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": false
+        },
+        {
+          "clip_id": "Hit",
+          "loop": false,
+          "duration_seconds": 0.3667,
+          "reused": false
+        },
+        {
+          "clip_id": "Death",
+          "loop": false,
+          "duration_seconds": 0.7333,
+          "reused": false
+        },
+        {
+          "clip_id": "SlashWindup",
+          "loop": false,
+          "duration_seconds": 0.4,
+          "reused": false
+        },
+        {
+          "clip_id": "Slash",
+          "loop": false,
+          "duration_seconds": 0.7,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "BOSS_NEM_SealGuardian",
+        "mesh_name": "BOSS_NEM_SealGuardian",
+        "category": "NEMEA",
+        "label_ko": "봉쇄 수호자",
+        "file": "Meshes/NEM/BOSS_NEM_SealGuardian.glb",
+        "vertices": 10424,
+        "triangles": 20248,
+        "bounds_blender": [
+          [
+            -1.37637,
+            -1.98225,
+            0.0
+          ],
+          [
+            1.37637,
+            1.815,
+            2.49824
+          ]
+        ],
+        "materials": [
+          "Nemea shell",
+          "Nemea plum",
+          "Nemea joint",
+          "Nemea steel",
+          "Nemea black",
+          "Nemea amber",
+          "Nemea red"
+        ]
+      },
+      "blend": "Source/Nemea/BOSS_NEM_SealGuardian.blend",
+      "motion_source": "SM_MOB_ELY_006_SiegeCrawler",
+      "clips": [
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 1.6667,
+          "reused": true
+        },
+        {
+          "clip_id": "Turn_R_90",
+          "loop": false,
+          "duration_seconds": 4.0,
+          "reused": true
+        },
+        {
+          "clip_id": "Turn_L_90",
+          "loop": false,
+          "duration_seconds": 4.0,
+          "reused": true
+        },
+        {
+          "clip_id": "Run",
+          "loop": true,
+          "duration_seconds": 1.1667,
+          "reused": true
+        },
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 2.5,
+          "reused": true
+        },
+        {
+          "clip_id": "ChargeWindup",
+          "loop": false,
+          "duration_seconds": 1.0333,
+          "reused": false
+        },
+        {
+          "clip_id": "Charge",
+          "loop": false,
+          "duration_seconds": 0.7667,
+          "reused": false
+        },
+        {
+          "clip_id": "BarrageWindup",
+          "loop": false,
+          "duration_seconds": 0.8,
+          "reused": false
+        },
+        {
+          "clip_id": "Barrage",
+          "loop": false,
+          "duration_seconds": 1.1333,
+          "reused": false
+        },
+        {
+          "clip_id": "ShockwaveWindup",
+          "loop": false,
+          "duration_seconds": 1.1333,
+          "reused": false
+        },
+        {
+          "clip_id": "Shockwave",
+          "loop": false,
+          "duration_seconds": 1.1667,
+          "reused": false
+        },
+        {
+          "clip_id": "Hit",
+          "loop": false,
+          "duration_seconds": 0.4,
+          "reused": false
+        },
+        {
+          "clip_id": "Death",
+          "loop": false,
+          "duration_seconds": 1.4667,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "CH_NEM_Rook",
+        "mesh_name": "CH_NEM_Rook",
+        "category": "NEMEA",
+        "label_ko": "로크",
+        "file": "Meshes/NEM/CH_NEM_Rook.glb",
+        "vertices": 4772,
+        "triangles": 4368,
+        "bounds_blender": [
+          [
+            -0.52204,
+            -0.30665,
+            -0.0
+          ],
+          [
+            0.52963,
+            0.26887,
+            1.83029
+          ]
+        ],
+        "materials": [
+          "CH_NEM_Rook skin",
+          "CH_NEM_Rook white",
+          "CH_NEM_Rook iris",
+          "CH_NEM_Rook hair",
+          "CH_NEM_Rook lip",
+          "TOP cloth",
+          "TOP trim",
+          "CH_NEM_Rook dark",
+          "CH_NEM_Rook metal",
+          "BOTTOM cloth",
+          "FOOTWEAR trim",
+          "Nemea black",
+          "Rook orange safety glasses",
+          "Nemea ochre",
+          "Nemea plum",
+          "Nemea shell",
+          "Nemea amber",
+          "Nemea joint"
+        ]
+      },
+      "blend": "Source/Nemea/CH_NEM_Rook.blend",
+      "motion_source": "SK_NPC_Common",
+      "clips": [
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 1.3333,
+          "reused": true
+        },
+        {
+          "clip_id": "Turn_R_90",
+          "loop": false,
+          "duration_seconds": 1.8333,
+          "reused": true
+        },
+        {
+          "clip_id": "Turn_L_90",
+          "loop": false,
+          "duration_seconds": 1.8333,
+          "reused": true
+        },
+        {
+          "clip_id": "Run",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": true
+        },
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 2.5,
+          "reused": true
+        },
+        {
+          "clip_id": "Repair",
+          "loop": true,
+          "duration_seconds": 2.2,
+          "reused": false
+        },
+        {
+          "clip_id": "ReceiveRecord",
+          "loop": false,
+          "duration_seconds": 1.4,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "CH_NEM_Pico",
+        "mesh_name": "CH_NEM_Pico",
+        "category": "NEMEA",
+        "label_ko": "피코",
+        "file": "Meshes/NEM/CH_NEM_Pico.glb",
+        "vertices": 1634,
+        "triangles": 3060,
+        "bounds_blender": [
+          [
+            -0.452,
+            -0.571,
+            -0.004
+          ],
+          [
+            0.452,
+            0.566,
+            0.9225
+          ]
+        ],
+        "materials": [
+          "Nemea ivory",
+          "Nemea black",
+          "Nemea amber",
+          "Nemea red",
+          "Nemea teal",
+          "Nemea joint",
+          "Nemea steel",
+          "Nemea shell",
+          "Nemea plum"
+        ]
+      },
+      "blend": "Source/Nemea/CH_NEM_Pico.blend",
+      "motion_source": null,
+      "clips": [
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 1.5,
+          "reused": false
+        },
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": false
+        },
+        {
+          "clip_id": "LiftClamps",
+          "loop": false,
+          "duration_seconds": 0.9,
+          "reused": false
+        },
+        {
+          "clip_id": "Deliver",
+          "loop": false,
+          "duration_seconds": 1.4667,
+          "reused": false
+        },
+        {
+          "clip_id": "Standby",
+          "loop": true,
+          "duration_seconds": 1.0,
+          "reused": false
+        },
+        {
+          "clip_id": "Warning",
+          "loop": true,
+          "duration_seconds": 1.0,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "EN_NEM_EchoGunner",
+        "mesh_name": "EN_NEM_EchoGunner",
+        "category": "NEMEA",
+        "label_ko": "잔향 사수",
+        "file": "Meshes/NEM/EN_NEM_EchoGunner.glb",
+        "vertices": 1000,
+        "triangles": 1876,
+        "bounds_blender": [
+          [
+            -0.4355,
+            -0.495,
+            0.0
+          ],
+          [
+            0.41,
+            0.23654,
+            1.451
+          ]
+        ],
+        "materials": [
+          "Nemea shell",
+          "Nemea black",
+          "Nemea amber",
+          "Nemea red",
+          "Nemea plum",
+          "Nemea steel",
+          "Nemea joint"
+        ]
+      },
+      "blend": "Source/Nemea/EN_NEM_EchoGunner.blend",
+      "motion_source": null,
+      "clips": [
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 1.5,
+          "reused": false
+        },
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": false
+        },
+        {
+          "clip_id": "Hit",
+          "loop": false,
+          "duration_seconds": 0.3667,
+          "reused": false
+        },
+        {
+          "clip_id": "Death",
+          "loop": false,
+          "duration_seconds": 0.7333,
+          "reused": false
+        },
+        {
+          "clip_id": "Aim",
+          "loop": false,
+          "duration_seconds": 0.8333,
+          "reused": false
+        },
+        {
+          "clip_id": "Fire",
+          "loop": false,
+          "duration_seconds": 0.9667,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "EN_NEM_BreachRam",
+        "mesh_name": "EN_NEM_BreachRam",
+        "category": "NEMEA",
+        "label_ko": "쇄도 파쇄기",
+        "file": "Meshes/NEM/EN_NEM_BreachRam.glb",
+        "vertices": 2906,
+        "triangles": 5460,
+        "bounds_blender": [
+          [
+            -0.714,
+            -0.826,
+            0.0045
+          ],
+          [
+            0.714,
+            0.78,
+            1.0845
+          ]
+        ],
+        "materials": [
+          "Nemea black",
+          "Nemea joint",
+          "Nemea steel",
+          "Nemea plum",
+          "Nemea shell",
+          "Nemea amber",
+          "Nemea red"
+        ]
+      },
+      "blend": "Source/Nemea/EN_NEM_BreachRam.blend",
+      "motion_source": null,
+      "clips": [
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 1.5,
+          "reused": false
+        },
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": false
+        },
+        {
+          "clip_id": "Hit",
+          "loop": false,
+          "duration_seconds": 0.3667,
+          "reused": false
+        },
+        {
+          "clip_id": "Death",
+          "loop": false,
+          "duration_seconds": 0.7333,
+          "reused": false
+        },
+        {
+          "clip_id": "Brace",
+          "loop": false,
+          "duration_seconds": 1.0,
+          "reused": false
+        },
+        {
+          "clip_id": "Charge",
+          "loop": true,
+          "duration_seconds": 0.4667,
+          "reused": false
+        },
+        {
+          "clip_id": "Recover",
+          "loop": false,
+          "duration_seconds": 1.3667,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "EN_NEM_SealEmitter",
+        "mesh_name": "EN_NEM_SealEmitter",
+        "category": "NEMEA",
+        "label_ko": "봉인 방출기",
+        "file": "Meshes/NEM/EN_NEM_SealEmitter.glb",
+        "vertices": 1168,
+        "triangles": 2204,
+        "bounds_blender": [
+          [
+            -0.55996,
+            -0.6473,
+            0.0
+          ],
+          [
+            0.5606,
+            0.56148,
+            1.1665
+          ]
+        ],
+        "materials": [
+          "Nemea shell",
+          "Nemea amber",
+          "Nemea joint",
+          "Nemea plum",
+          "Nemea steel",
+          "Nemea black",
+          "Nemea red"
+        ]
+      },
+      "blend": "Source/Nemea/EN_NEM_SealEmitter.blend",
+      "motion_source": null,
+      "clips": [
+        {
+          "clip_id": "Idle",
+          "loop": true,
+          "duration_seconds": 1.5,
+          "reused": false
+        },
+        {
+          "clip_id": "Walk",
+          "loop": true,
+          "duration_seconds": 0.8333,
+          "reused": false
+        },
+        {
+          "clip_id": "Hit",
+          "loop": false,
+          "duration_seconds": 0.3667,
+          "reused": false
+        },
+        {
+          "clip_id": "Death",
+          "loop": false,
+          "duration_seconds": 0.7333,
+          "reused": false
+        },
+        {
+          "clip_id": "Deploy",
+          "loop": false,
+          "duration_seconds": 1.1333,
+          "reused": false
+        },
+        {
+          "clip_id": "Discharge",
+          "loop": false,
+          "duration_seconds": 1.1333,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "PROP_NEM_WardenTerminal",
+        "mesh_name": "PROP_NEM_WardenTerminal",
+        "category": "NEMEA",
+        "label_ko": "문지기 단말",
+        "file": "Meshes/NEM/PROP_NEM_WardenTerminal.glb",
+        "vertices": 744,
+        "triangles": 1432,
+        "bounds_blender": [
+          [
+            -0.49298,
+            -0.385,
+            0.0
+          ],
+          [
+            0.49278,
+            0.385,
+            1.76291
+          ]
+        ],
+        "materials": [
+          "Nemea shell",
+          "Nemea black",
+          "Nemea red",
+          "Nemea plum",
+          "Nemea steel",
+          "Nemea teal",
+          "Nemea joint"
+        ]
+      },
+      "blend": "Source/Nemea/PROP_NEM_WardenTerminal.blend",
+      "motion_source": null,
+      "clips": [
+        {
+          "clip_id": "Locked",
+          "loop": true,
+          "duration_seconds": 0.9667,
+          "reused": false
+        },
+        {
+          "clip_id": "Unlock",
+          "loop": false,
+          "duration_seconds": 1.0333,
+          "reused": false
+        },
+        {
+          "clip_id": "Unlocked",
+          "loop": true,
+          "duration_seconds": 0.9667,
+          "reused": false
+        }
+      ]
+    },
+    {
+      "asset": {
+        "asset_id": "PROP_NEM_ArinPad",
+        "mesh_name": "PROP_NEM_ArinPad",
+        "category": "NEMEA",
+        "label_ko": "아린의 분석 패드",
+        "file": "Meshes/NEM/PROP_NEM_ArinPad.glb",
+        "vertices": 128,
+        "triangles": 240,
+        "bounds_blender": [
+          [
+            -0.154,
+            -0.1085,
+            0.0
+          ],
+          [
+            0.154,
+            0.1085,
+            0.093
+          ]
+        ],
+        "materials": [
+          "Nemea shell",
+          "Nemea black",
+          "Nemea teal",
+          "Nemea amber"
+        ]
+      },
+      "blend": "Source/Nemea/PROP_NEM_ArinPad.blend",
+      "motion_source": null,
+      "clips": []
+    },
+    {
+      "asset": {
+        "asset_id": "PROP_NEM_RookTool",
+        "mesh_name": "PROP_NEM_RookTool",
+        "category": "NEMEA",
+        "label_ko": "로크의 수리 공구",
+        "file": "Meshes/NEM/PROP_NEM_RookTool.glb",
+        "vertices": 184,
+        "triangles": 344,
+        "bounds_blender": [
+          [
+            -0.069,
+            -0.276,
+            0.0
+          ],
+          [
+            0.069,
+            0.1315,
+            0.098
+          ]
+        ],
+        "materials": [
+          "Nemea joint",
+          "Nemea ochre",
+          "Nemea steel",
+          "Nemea shell"
+        ]
+      },
+      "blend": "Source/Nemea/PROP_NEM_RookTool.blend",
+      "motion_source": null,
+      "clips": []
+    },
+    {
+      "asset": {
+        "asset_id": "PROP_NEM_RecordCase",
+        "mesh_name": "PROP_NEM_RecordCase",
+        "category": "NEMEA",
+        "label_ko": "기록 상자",
+        "file": "Meshes/NEM/PROP_NEM_RecordCase.glb",
+        "vertices": 192,
+        "triangles": 360,
+        "bounds_blender": [
+          [
+            -0.196,
+            -0.1745,
+            0.0
+          ],
+          [
+            0.196,
+            0.152,
+            0.279
+          ]
+        ],
+        "materials": [
+          "Nemea plum",
+          "Nemea joint",
+          "Nemea steel",
+          "Nemea teal",
+          "Nemea shell"
+        ]
+      },
+      "blend": "Source/Nemea/PROP_NEM_RecordCase.blend",
+      "motion_source": null,
+      "clips": []
+    },
+    {
+      "asset": {
+        "asset_id": "PROP_NEM_RecordModule",
+        "mesh_name": "PROP_NEM_RecordModule",
+        "category": "NEMEA",
+        "label_ko": "기록 모듈",
+        "file": "Meshes/NEM/PROP_NEM_RecordModule.glb",
+        "vertices": 160,
+        "triangles": 300,
+        "bounds_blender": [
+          [
+            -0.0795,
+            -0.137,
+            0.0
+          ],
+          [
+            0.0795,
+            0.124,
+            0.0905
+          ]
+        ],
+        "materials": [
+          "Nemea plum",
+          "Nemea shell",
+          "Nemea teal"
+        ]
+      },
+      "blend": "Source/Nemea/PROP_NEM_RecordModule.blend",
+      "motion_source": null,
+      "clips": []
+    }
+  ]
+}
