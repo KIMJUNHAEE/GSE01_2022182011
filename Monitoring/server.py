@@ -72,6 +72,9 @@ def position(value):
     number(value.get("y"), "position.y")
 
 
+NEMEA_STAGES = {"investigating", "analyzing", "analysisReady", "bossReady", "bossFight", "complete"}
+
+
 def validate_snapshot(data):
     obj(data, "message")
     if type(data.get("schemaVersion")) is not int or data["schemaVersion"] != 1 or data.get("type") != "world_snapshot":
@@ -120,7 +123,7 @@ def validate_snapshot(data):
         text(village.get("name"), "village.name")
         if village.get("alignment") not in {"civilian", "pirate", "neutral", "unknown"}:
             raise ValueError("Unknown alignment")
-        if village.get("mood") not in {"crisis", "threatened", "recovering", "quiet"}:
+        if village.get("mood") not in {"crisis", "threatened", "recovering", "quiet", "sealed"}:
             raise ValueError("Unknown mood")
         text(village.get("alignmentSource"), "alignmentSource")
         text(village.get("moodSource"), "moodSource")
@@ -155,7 +158,7 @@ def validate_snapshot(data):
                 if entity.get(key) is not None:
                     number(entity[key], key, 0)
     # Optional sections added with the chapter/story/display checks; older builds omit them.
-    for key in ("chapter", "story", "display", "planet"):
+    for key in ("chapter", "story", "display", "planet", "nemea"):
         if data.get(key) is not None:
             obj(data[key], key)
     chapter = data.get("chapter")
@@ -177,6 +180,27 @@ def validate_snapshot(data):
                 obj(line, f"story.{key}")
                 text(line.get("speaker"), f"story.{key}.speaker", 64)
                 text(line.get("text"), f"story.{key}.text", 600)
+    nemea = data.get("nemea")
+    if nemea is not None:
+        if nemea.get("stage") not in NEMEA_STAGES:
+            raise ValueError("Unknown nemea stage")
+        for key in ("progressText", "hint"):
+            text(nemea.get(key), f"nemea.{key}", 1000)
+        for key in ("story", "shop", "boss", "wave"):
+            obj(nemea.get(key), f"nemea.{key}")
+        for item in array(nemea["shop"].get("items"), "nemea.shop.items", 8):
+            obj(item, "nemea.shop.item")
+            integer(item.get("level"), "nemea.shop.item.level", 0, 100)
+            if item.get("nextCost") is not None:
+                integer(item["nextCost"], "nemea.shop.item.nextCost", 0)
+        for key in ("health", "maxHealth"):
+            number(nemea["boss"].get(key), f"nemea.boss.{key}", 0)
+        for key in ("remaining", "duration", "enemies"):
+            number(nemea["wave"].get(key), f"nemea.wave.{key}", 0)
+        for camp in array(nemea.get("camps"), "nemea.camps", 32):
+            obj(camp, "nemea.camp")
+            text(camp.get("name"), "nemea.camp.name", 64)
+            integer(camp.get("alive"), "nemea.camp.alive", 0)
     event_ids = set()
     for event in array(data.get("events"), "events", 256):
         obj(event, "event")

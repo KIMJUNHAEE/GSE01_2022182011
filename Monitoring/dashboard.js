@@ -7,7 +7,7 @@ let observed = {};
 
 const labels = {
     title: "타이틀", explore: "탐사 중", dialogue: "대화 중", map: "지도", journal: "일지",
-    pause: "일시정지", ending: "엔딩", defeat: "패배", perks: "특성 선택", shop: "흑항 정비소",
+    pause: "일시정지", ending: "엔딩", defeat: "패배", perks: "특성 선택", shop: "정비소·스탯 상점",
     civilian: "민간 마을", pirate: "교역(해적) 마을", neutral: "중립", unknown: "미분류",
     crisis: "위기", threatened: "경계", recovering: "회복 중", quiet: "조용함",
     companion: "동료", resident: "주민", mob: "몬스터", following: "동행 이동", idle: "대기",
@@ -26,8 +26,18 @@ const labels = {
     npc_route_blocked: "주민 경로 막힘", settlement_recovery: "주거구역 급수", garden_recovery: "정원 복구",
     harbor_restored: "흑항 정비소 가동", repair_assisted: "수리 도움", perk_selected: "특성 선택",
     survival_warning: "추적 신호", survival_started: "생존전 시작", survival_completed: "생존 성공",
-    village_fast_travel: "빠른 이동"
+    village_fast_travel: "빠른 이동",
+    // 네메아 (planet 2)
+    crew: "탐사대", working: "분석 작업", walking: "이동 중", at_ship: "노마드 대기", covering: "엄호 사격",
+    sealed: "봉인됨", investigating: "기록 모듈 조사", analyzing: "분석 중", analysisReady: "분석 결과 대기",
+    bossReady: "중심부 개방", bossFight: "봉쇄 수호자 전투", complete: "스토리 완료",
+    blocked: "유적에 고립", departing: "기록 운반 중", playerCarrying: "리브가 운반", delivered: "전달 완료",
+    nemea_story: "네메아 이야기", nemea_boss_started: "보스전 시작", nemea_story_completed: "스토리 완료",
+    nemea_wave_started: "중계기 웨이브 시작", nemea_wave_cleared: "웨이브 성공", nemea_wave_failed: "웨이브 실패",
+    nemea_save_loaded: "저장 불러오기", stat_purchased: "스탯 강화"
 };
+const NEMEA_STAGES = ["investigating", "analyzing", "analysisReady", "bossReady", "bossFight", "complete"];
+const isNemea = (w) => !!w.nemea || w.progress?.planetIndex > 0;
 const label = (value) => labels[value] || value;
 const fmt = (value, places = 0) => typeof value === "number" && Number.isFinite(value) ? value.toFixed(places) : "—";
 const clock = (seconds) => {
@@ -132,7 +142,53 @@ const AUTO_CHECKS = [
     {key: "view-perks", group: "진행", title: "특성·정비소 화면 수신", sticky: true, run: (w) =>
         w.view === "perks" || w.view === "shop" ? {state: "ok", detail: label(w.view) + " 화면 데이터 수신"} :
             {state: "wait", detail: "레벨 2 특성 선택이나 정비소를 열면 확인"}},
+    {key: "kael-support", group: "동료", title: "카엘 보조 사격", planet: "all", sticky: true, run: (w) => {
+        const s = w.story;
+        if (!s || s.captainSupport === undefined) return {state: "wait", detail: "이 빌드는 카엘 사격 정보를 보내지 않음"};
+        if (!s.captainSupport) return {state: "fail", detail: "보조 사격이 꺼져 있음"};
+        return s.captainShooting || s.companionProjectiles > 0 ? {state: "ok", detail: "주황 탄 " + s.companionProjectiles + "발 비행 중"} :
+            {state: "wait", detail: "카엘과 함께 적에게 다가가면 확인"};
+    }},
+    // 네메아 (planet 2). Shown only while the game sends the nemea block.
+    {key: "nemea-crew", group: "네메아", title: "아린·로크·피코 배치", planet: "nemea", run: (w) => {
+        const crew = w.npcs.filter((n) => n.role === "crew");
+        return crew.length === 3 ? {state: "ok", detail: crew.map((n) => n.name + " " + label(n.state)).join(" · ")} :
+            {state: "fail", detail: "탐사대 " + crew.length + " / 3명"};
+    }},
+    {key: "nemea-seal", group: "네메아", title: "보스 준비 전 중심부 봉인", planet: "nemea", run: (w) => {
+        const n = w.nemea;
+        const early = NEMEA_STAGES.indexOf(n.stage) < NEMEA_STAGES.indexOf("bossReady");
+        if (early) return n.coreSealed ? {state: "ok", detail: "봉인 유지 중 · " + label(n.stage)} :
+            {state: "fail", detail: "보스 준비 전에 봉인이 사라짐"};
+        return {state: "ok", detail: n.coreSealed ? "개방 대기" : "중심부 개방됨"};
+    }},
+    {key: "nemea-shop", group: "네메아", title: "로크의 스탯 상점 개방", planet: "nemea", sticky: true, run: (w) =>
+        w.nemea.shop.open ? {state: "ok", detail: w.nemea.shop.available ? "지금 구매 가능" : "열림 · 전투 중 잠김"} :
+            {state: "wait", detail: "전원 노드 연결이나 실행 기록 전달 후 열림"}},
+    {key: "nemea-upgrade", group: "네메아", title: "스탯 강화 구매", planet: "nemea", sticky: true, run: (w) => {
+        const levels = w.nemea.shop.items.map((i) => i.level);
+        return levels.some((l) => l > 0) ? {state: "ok", detail: "체력 " + levels[0] + " · 공격 " + levels[1] + " · 속도 " + levels[2] + "단계"} :
+            {state: "wait", detail: "로크와 대화해 고철로 강화"};
+    }},
+    {key: "nemea-travel", group: "네메아", title: "방문 구역 빠른 이동", planet: "nemea", sticky: true, run: (w) =>
+        w.events.some((e) => e.kind === "village_fast_travel") ? {state: "ok", detail: "빠른 이동 기록 확인"} :
+            {state: "wait", detail: (w.nemea.canFastTravel ? "지금 가능 · " : "지금 불가 · ") + "지도(M)에서 방문한 구역 클릭"}},
+    {key: "nemea-boss", group: "네메아", title: "봉쇄 수호자 처치", planet: "nemea", sticky: true, run: (w) => {
+        const b = w.nemea.boss;
+        return b.defeated ? {state: "ok", detail: "스토리 완료"} :
+            w.nemea.stage === "bossFight" ? {state: "wait", detail: "전투 중 · " + b.phase + "페이즈 · HP " + fmt(b.health) + " / " + fmt(b.maxHealth)} :
+                {state: "wait", detail: label(w.nemea.stage)};
+    }},
+    {key: "nemea-wave", group: "네메아", title: "중계기 웨이브 적 수 상한", planet: "nemea", sticky: true, run: (w) => {
+        const v = w.nemea.wave;
+        if (!v.active) return v.cleared ? {state: "ok", detail: v.cleared + "회 성공"} : {state: "wait", detail: "보스 처치 후 중계기에서 웨이브 시작"};
+        return v.enemies <= v.enemyLimit ? {state: "ok", detail: "웨이브 적 " + v.enemies + " / " + v.enemyLimit} :
+            {state: "fail", detail: "상한 초과 " + v.enemies + " / " + v.enemyLimit};
+    }},
 ];
+// Checks without a planet field belong to the first planet (엘리시움).
+const checksFor = (world) => AUTO_CHECKS.filter((c) =>
+    c.planet === "all" || (c.planet === "nemea") === isNemea(world));
 
 // Presentation changes that telemetry cannot see: ticked by hand, saved in the browser.
 const MANUAL_CHECKS = [
@@ -148,6 +204,10 @@ const MANUAL_CHECKS = [
     ["radio-ui", "무전 창", "왼쪽 아래에 초상화·이름·대사가 흐름"],
     ["resident-lines", "주민 대사", "마을·복구 상태별로 다른 말을 함"],
     ["ending", "엔딩 작별 인사", "세라·미라·레온의 인사와 'L' 단서"],
+    ["kael-fire", "카엘 엄호 사격 연출", "주황 탄이 날아가고 카엘이 쏜 방향을 바라봄"],
+    ["nemea-open", "네메아 오픈 맵", "구역 사이가 벽 없이 이어지고 황야 랜드마크가 보임"],
+    ["nemea-shop-ui", "네메아 상점 안내", "정비대 머리 위 표시·지도 초록 아이콘·로크 대화로 상점 열림"],
+    ["nemea-boss-fx", "봉쇄 수호자 전투 연출", "페이즈 전환과 범위 공격 경고가 보임"],
 ];
 const MANUAL_KEY = "star-drifter-monitor-manual-checks";
 const manualState = () => {
@@ -176,7 +236,7 @@ function renderManualChecks() {
     updateScores();
 }
 
-let autoResult = {ok: 0, total: AUTO_CHECKS.length};
+let autoResult = {ok: 0, total: 0};
 function updateScores() {
     const state = manualState();
     const done = MANUAL_CHECKS.filter(([key]) => state[key]).length;
@@ -187,7 +247,8 @@ function updateScores() {
 function renderChecks(world) {
     $("auto-checks").replaceChildren();
     let ok = 0;
-    AUTO_CHECKS.forEach((check) => {
+    const checks = checksFor(world);
+    checks.forEach((check) => {
         let result = check.run(world);
         if (check.sticky) {
             if (result.state === "ok") observed[check.key] = result.detail;
@@ -201,13 +262,20 @@ function renderChecks(world) {
         card.append(icon, body);
         $("auto-checks").append(card);
     });
-    autoResult = {ok, total: AUTO_CHECKS.length};
+    autoResult = {ok, total: checks.length};
     updateScores();
 }
 
 /* ------------------------------------------------------------------ chapter / story */
 
 function renderChapter(world) {
+    const nemea = isNemea(world);
+    $("chapter-panel").classList.toggle("hidden", nemea);
+    $("nemea-panel").classList.toggle("hidden", !nemea);
+    if (nemea) {
+        renderNemea(world);
+        return;
+    }
     const c = world.chapter;
     if (!c) {
         $("projects").replaceChildren(node("p", "이 게임 빌드는 챕터 정보를 보내지 않습니다.", "empty"));
@@ -246,6 +314,68 @@ function renderChapter(world) {
     ]);
 }
 
+function renderNemea(world) {
+    const n = world.nemea;
+    if (!n) {
+        $("nemea-progress").textContent = "이 게임 빌드는 네메아 진행 정보를 보내지 않습니다.";
+        return;
+    }
+    const index = NEMEA_STAGES.indexOf(n.stage);
+    $("nemea-stage").textContent = label(n.stage);
+    $("nemea-stage").className = "badge " + (n.stage === "bossFight" || n.wave.active ? "bad" : n.stage === "complete" ? "ok" : "accent");
+    $("nemea-steps").replaceChildren(...NEMEA_STAGES.map((stage, i) =>
+        node("span", (i < index ? "✓ " : "") + label(stage), "chip" + (i < index ? " on" : i === index ? " now" : ""))));
+    // One progress bar for whatever is timed right now: wave, boss, or the analysis.
+    let bar = null;
+    if (n.wave.active) {
+        bar = n.wave.warning > 0 ? ["웨이브 시작까지", fmt(n.wave.warning, 1) + "초", 0] :
+            ["중계기 방어 · 처치 " + n.wave.kills, clock(n.wave.remaining), 1 - n.wave.remaining / n.wave.duration];
+    } else if (n.stage === "bossFight") {
+        bar = ["봉쇄 수호자 " + n.boss.phase + "페이즈", fmt(n.boss.health) + " / " + fmt(n.boss.maxHealth),
+            n.boss.maxHealth ? n.boss.health / n.boss.maxHealth : 0];
+    } else if (n.stage === "analyzing") {
+        bar = ["아린·로크·피코 분석", fmt(n.story.analysisTime, 1) + " / " + fmt(n.story.analysisSeconds) + "초",
+            n.story.analysisTime / n.story.analysisSeconds];
+    }
+    $("nemea-bar").classList.toggle("hidden", !bar);
+    if (bar) {
+        $("nemea-bar-label").textContent = bar[0];
+        $("nemea-bar-value").textContent = bar[1];
+        $("nemea-bar-fill").style.width = Math.max(0, Math.min(1, bar[2])) * 100 + "%";
+    }
+    $("nemea-progress").textContent = n.progressText + (n.hint ? " · " + n.hint : "");
+    const s = n.story;
+    fillList("nemea-dl", [
+        ["리브", "Lv." + world.player.level + " · HP " + fmt(world.player.health) + " / " + fmt(world.player.maxHealth) +
+            " · 고철 " + (world.player.scrap ?? "—")],
+        ["아린 첫 만남", s.metArin ? "완료" : "아직", s.metArin ? "ok" : ""],
+        ["기록 모듈", s.modulesDelivered + " / 2 · 원본 " + (s.originalDelivered ? "전달" : "미전달") +
+            " · 실행 기록 " + (s.executionDelivered ? (s.executionByPlayer ? "리브가 전달" : "피코가 전달") : "미전달")],
+        ["피코", label(s.pico) + (s.picoPowered ? " · 전원 연결됨" : "")],
+        ["중심부 봉인", n.coreSealed ? "봉인" : "개방", n.coreSealed ? "" : "ok"],
+        ["빠른 이동", n.canFastTravel ? "가능" : "불가 (보스전·웨이브)"],
+        ["중계기 웨이브", n.wave.round + "회 시도 · " + n.wave.cleared + "회 성공" +
+            (n.wave.round && !n.wave.active ? " · 직전 " + (n.wave.lastSucceeded ? "성공 +" + n.wave.lastScrap + " 고철" : "실패") : "")],
+        ["엔딩", s.endingSeen ? "확인" : s.returnTalked ? "귀환 대화 완료" : "아직"],
+    ]);
+    const shopNames = ["최대 체력 +12", "공격력 +8%", "이동 속도 +4%"];
+    $("nemea-shop").replaceChildren(...n.shop.items.map((item, i) => {
+        const card = node("article", undefined, "project" + (item.nextCost === null ? " maxed" : ""));
+        const steps = node("div", undefined, "steps");
+        steps.append(badge(item.level + " / " + item.maxLevel + "단계", item.level ? "ok" : ""),
+            badge(item.nextCost === null ? "최대" : "다음 " + item.nextCost + " 고철",
+                item.nextCost !== null && world.player.scrap >= item.nextCost && n.shop.available ? "accent" : ""));
+        card.append(node("h4", shopNames[i]), node("p", !n.shop.open ? "상점 잠김" : n.shop.available ? "구매 가능" : "전투 중 구매 불가"), steps);
+        return card;
+    }));
+    $("nemea-camps").replaceChildren(...n.camps.map((camp) => {
+        const item = node("div", undefined, "camp" + (camp.story ? " story" : "") + (camp.alive ? "" : " cleared"));
+        item.append(node("strong", camp.name), node("span", camp.alive ? "생존 " + camp.alive + "마리" :
+            camp.respawn > 0 ? "재생성 대기 " + fmt(camp.respawn) + " / 30초" : "정리됨"));
+        return item;
+    }));
+}
+
 function renderStory(world) {
     const s = world.story;
     if (!s) return;
@@ -257,14 +387,23 @@ function renderStory(world) {
     $("dialogue-text").textContent = s.dialogue ? s.dialogue.text : "열린 대화가 없습니다.";
     $("dialogue-text").className = s.dialogue ? "" : "muted";
     const memoryNames = ["항해 기록", "정원의 편지", "삭제된 명령"];
-    fillList("story-dl", [
+    const support = s.captainSupport === undefined ? "정보 없음" : !s.captainSupport ? "꺼짐" :
+        s.captainShooting ? "엄호 사격 중 · 탄 " + s.companionProjectiles + "발" :
+            "대기 · 다음 사격 " + (s.captainShotCooldown > 0 ? fmt(s.captainShotCooldown, 1) + "초" : "준비");
+    const rows = [
         ["카엘", s.captainAtShip ? "노마드에서 충전 중" : s.captainNearby ? "곁에 있음 · E로 대화 가능" : "동행 중"],
+        ["카엘 보조 사격", support, s.captainSupport === false ? "bad" : s.captainShooting ? "ok" : ""],
         ["카엘과 대화", s.kaelConversations + "회"],
-        ["세라 첫 만남", s.metSera ? "완료" : "아직", s.metSera ? "ok" : ""],
-        ["무전 누적", s.radioLinesPlayed + "줄 · 생존전 무전 " + s.survivalCallouts + " / 4"],
-        ["기억의 잔향", (s.memories || []).map((f, i) => (f ? "● " : "○ ") + memoryNames[i]).join("  ")],
-        ["번호 이름 주민", s.numberedResidentNames + "명", s.numberedResidentNames ? "bad" : "ok"],
-    ]);
+        ["무전 누적", s.radioLinesPlayed + "줄" + (isNemea(world) ? "" : " · 생존전 무전 " + s.survivalCallouts + " / 4")],
+    ];
+    if (isNemea(world)) {
+        rows.push(["네메아 기록", (world.nemea?.story.historyLines ?? 0) + "줄"]);
+    } else {
+        rows.push(["세라 첫 만남", s.metSera ? "완료" : "아직", s.metSera ? "ok" : ""],
+            ["기억의 잔향", (s.memories || []).map((f, i) => (f ? "● " : "○ ") + memoryNames[i]).join("  ")],
+            ["번호 이름 주민", s.numberedResidentNames + "명", s.numberedResidentNames ? "bad" : "ok"]);
+    }
+    fillList("story-dl", rows);
     $("visited").replaceChildren();
     (world.chapter?.visitedVillages || []).forEach((visited, id) =>
         $("visited").append(node("span", villageName(id), "chip" + (visited ? " on" : ""))));
@@ -330,10 +469,11 @@ function renderVillages(world) {
     world.villages.forEach((v) => {
         const card = node("article", undefined, "village " + v.mood);
         card.append(node("h3", v.name), node("p", label(v.alignment) + " · 설정값", "alignment"),
-            badge(label(v.mood), v.mood === "crisis" ? "danger" : v.mood === "threatened" ? "warning" : "ok"),
+            badge(label(v.mood), v.mood === "crisis" ? "danger" : v.mood === "threatened" ? "warning" : v.mood === "sealed" ? "info" : "ok"),
             node("p", "NPC " + v.npcCount + "　/　몹 " + v.mobCount),
             node("p", v.residentCount === undefined ? "" : "거주민 " + v.residentCount + "명 · 빈집 " + v.vacantHomes + " · 예약 " + v.reservedHomes),
-            node("p", v.relayRestored === null ? "복구 대상 아님" : v.relayRestored ? "최종 가동 완료" : "최종 가동 전", "muted"));
+            node("p", isNemea(world) ? (v.mood === "sealed" ? "균열 너머 · 다리 봉인" : "네메아 구역") :
+                v.relayRestored === null ? "복구 대상 아님" : v.relayRestored ? "최종 가동 완료" : "최종 가동 전", "muted"));
         $("villages").append(card);
     });
     const selected = $("village-filter").value;
@@ -410,6 +550,9 @@ function renderMap(world) {
     const map = $("world-map");
     map.replaceChildren();
     const bounds = world.villages.map((v) => v.bounds).filter(Boolean);
+    // Open maps (네메아) have actors far outside the zone boxes; keep them in view.
+    [world.player, ...world.npcs, ...world.mobs].forEach((e) => e?.position &&
+        bounds.push({x0: e.position.x, y0: e.position.y, x1: e.position.x, y1: e.position.y}));
     if (bounds.length) {
         const x = Math.min(...bounds.map((b) => b.x0)) - 1;
         const y = Math.min(...bounds.map((b) => b.y0)) - 1;
@@ -445,7 +588,7 @@ function renderMap(world) {
         dot.append(title);
         map.append(dot);
     }
-    world.mobs.forEach((entity) => point(entity, "mob", .17));
+    world.mobs.forEach((entity) => point(entity, entity.elite || entity.camp === -4 ? "mob elite" : "mob", .17));
     world.npcs.forEach((entity) => point(entity, "npc", .22));
     point(world.player, "player", .3);
 }
@@ -455,7 +598,9 @@ function renderMap(world) {
 function renderStatus(world) {
     $("s-view").textContent = label(world.view);
     const c = world.chapter;
-    $("s-phase").textContent = !c ? "—" : c.phase === "survival" ? "생존전 " + clock(c.survivalRemaining) :
+    const n = world.nemea;
+    $("s-phase").textContent = n ? (n.wave.active ? "중계기 웨이브 " + clock(n.wave.remaining) : "네메아 · " + label(n.stage)) :
+        !c ? "—" : c.phase === "survival" ? "생존전 " + clock(c.survivalRemaining) :
         c.phase === "restoring" ? "마을 복구 " + world.progress.restoredRelays + " / 3" : label(c.phase);
     $("s-objective").textContent = world.progress.objective;
     $("s-region").textContent = world.progress.region;
