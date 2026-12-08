@@ -83,6 +83,11 @@ void Game::DrawEnemy(const Enemy& enemy)
 
 void Game::DrawEnemyWarning(const Enemy& enemy)
 {
+    if (IsNemeaEnemy(enemy.kind))
+    {
+        DrawNemeaWarning(enemy);
+        return;
+    }
     if (enemy.windup <= 0)
     {
         return;
@@ -127,7 +132,10 @@ void Game::Draw(const Loot& item)
 void Game::Draw(const Projectile& bullet)
 {
     Vec2 p = P(bullet.Position(), 24);
-    Color color = bullet.hostile ? Red : (bullet.critical ? Gold : Teal);
+    Color color = bullet.hostile     ? Red
+                  : bullet.companion ? Color(0xf3a96a) // Kael's covering fire
+                  : bullet.critical  ? Gold
+                                     : Teal;
     canvas.QueueGlow(p, 10 * zoom, 10 * zoom, color.Fade(.45f));
     canvas.Line(p - bullet.direction * (bullet.hostile ? 10.f : 18.f) * zoom, p, color,
                 (bullet.hostile ? 4.f : 3.f) * zoom);

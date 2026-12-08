@@ -320,7 +320,8 @@ void Game::UpdateModelBindings()
     size_t residents = 0, couriers = 0;
     for (const auto& prop : world.scene.Actors<Prop>())
     {
-        if (prop.kind == PropKind::Citizen)
+        // 네메아 NPCs are citizens with their own single-mesh model instead of an NPC preset.
+        if (prop.kind == PropKind::Citizen && prop.modelBinding.empty())
         {
             auto resident = world.planet.residents.find(prop.Id());
             const bool story =
@@ -348,7 +349,7 @@ void Game::UpdateModelBindings()
     {
         if (character.captain)
         {
-            bind(character, "NPC.Captain", 0, 0, 0, true);
+            bind(character, "Character.Captain", 0, 0, 0);
         }
         else
         {
@@ -358,7 +359,9 @@ void Game::UpdateModelBindings()
     std::map<EnemyKind, size_t> enemyVariants;
     for (const auto& enemy : world.scene.Actors<Enemy>())
     {
-        const char* kind = enemy.kind == EnemyKind::Sentry ? "Sentry" : "Drone";
+        static const char* kinds[] = {"Drone",     "Sentry",      "ShardCrawler", "EchoGunner",
+                                      "BreachRam", "SealEmitter", "SealGuardian"};
+        const char* kind = kinds[(int)enemy.kind];
         const float size = 1.1f;
         // Do not use ActorId modulo: enemy IDs advance by two because each owns a warning actor.
         bind(enemy, "Enemy." + std::string(kind), enemyVariants[enemy.kind]++, size, size);
@@ -479,7 +482,8 @@ void Game::Draw(const ModelActor& actor)
         {
             DrawCitizenIndicators(*prop);
         }
-        if (enemy)
+        // The boss shows its health in the HUD bar instead.
+        if (enemy && enemy->kind != EnemyKind::SealGuardian)
         {
             const auto& asset = *actor.parts.front().asset;
             const float height = (asset.maximum.y - asset.minimum.y) * actor.scale * 42;
@@ -502,6 +506,27 @@ void Game::Draw(const ModelActor& actor)
 }
 
 // Characters in a recovery handover or repair turn to face each other.
+// Kael turns toward the enemy he just shot; walking takes over again once the aim fades.
+void Game::FaceCaptainAim()
+{
+    if (world.captainAimTime <= 0)
+    {
+        return;
+    }
+    for (const auto& character : world.scene.Actors<Character>())
+    {
+        const auto attachment = modelAttachments.find(character.Id());
+        if (!character.captain || attachment == modelAttachments.end())
+        {
+            continue;
+        }
+        if (auto* model = world.scene.Find<ModelActor>(attachment->second))
+        {
+            model->yaw = std::atan2(world.captainAim.x, world.captainAim.y);
+        }
+    }
+}
+
 void Game::FaceRecoveryPartners()
 {
     const auto& recovery = world.planet.recovery;

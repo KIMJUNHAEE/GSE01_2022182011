@@ -73,6 +73,10 @@ bool GameWorld::Dash(Vec2 direction)
 
 bool GameWorld::BuyUpgrade(int index)
 {
+    if (planetIndex != 0)
+    {
+        return BuyStat(index);
+    }
     if (view != View::Shop || phase != ChapterPhase::Restoring || !planet.harbor.complete ||
         index < 0 || index > 2)
     {
@@ -230,39 +234,4 @@ void GameWorld::UpdateChapter(float dt)
         SpawnPursuers();
         waveTimer = survivalRemaining > 120 ? 2.8f : survivalRemaining > 60 ? 2.f : 1.3f;
     }
-}
-
-void GameWorld::GenerateRuins()
-{
-    phase = ChapterPhase::Ruins;
-    rooms.fill({0, 0});
-    districts = {{-20, -20, 20, 20, 6}, {-9, -4, 0, 5, 0}};
-    for (int y = -20; y <= 20; ++y)
-    {
-        Spawn(Terrain({-20.f, float(y)}, 6, 41, 1));
-    }
-    shipId = Spawn(Prop(PropKind::Ship, {-6, -2}, PlanetRules::NomadWidth, PlanetRules::NomadDepth,
-                        PlanetRules::NomadHeight))
-                 .Id();
-    scene.Add(SceneEffect(EffectKind::LandingPad), shipId);
-    Prop ruin(PropKind::Core, {6, -6}, 1.2f, 1.2f, 100);
-    coreId = Spawn(ruin).Id();
-    for (int i = 0; i < 22; ++i)
-    {
-        Prop rock(PropKind::Rock, {float((i * 7) % 35 - 17), float((i * 11) % 35 - 17)}, .8f, .8f,
-                  45, i, false);
-        Spawn(rock);
-    }
-    SetPlayerPosition({-3, 1});
-    SetCaptainPosition({-4, 2});
-    relays.fill(coreId);
-    memories.fill(coreId);
-    residentId = coreId;
-    monitoring.villages[0].name = L"유적 행성 착륙지";
-    planet.villages[0].id = 0;
-    planet.villages[0].center = {-3, 0};
-    planet.recovery.history.push_back(
-        L"엘리시움의 세 마을을 되살리고 180초의 추적을 버텨 유적 행성에 도착했다.");
-    BuildNavigation();
-    BuildFlow();
 }

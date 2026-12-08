@@ -158,6 +158,25 @@ void ModelLibrary::Reload()
                          [row.at("clip_id").get<std::string>()] = ReadMotion(row);
         }
     }
+    // 네메아 models carry their own clips; each asset acts as its own rig.
+    const auto nemeaFile = root / "Data/nemea_assets.json";
+    if (std::filesystem::exists(nemeaFile))
+    {
+        const auto nemea = Json(nemeaFile);
+        for (const auto& model : nemea.at("models"))
+        {
+            const auto id = model.at("asset").at("asset_id").get<std::string>();
+            if (!model.contains("clips") || model.at("clips").empty())
+            {
+                continue;
+            }
+            newAssetRigs[id] = id;
+            for (const auto& clip : model.at("clips"))
+            {
+                newRigMotions[id][clip.at("clip_id").get<std::string>()] = ReadMotion(clip);
+            }
+        }
+    }
     const auto bindingFile = root.parent_path().parent_path() / "LowPolyBindings.json";
     if (std::filesystem::exists(bindingFile))
     {
@@ -197,6 +216,10 @@ void ModelLibrary::Reload()
                  .second)
         {
             throw std::runtime_error("Duplicate asset ID: " + id);
+        }
+        if (row.contains("rig_id"))
+        {
+            newAssetRigs[id] = row.at("rig_id").get<std::string>();
         }
     }
     for (const auto& slot : catalog.at("slots").items())

@@ -333,7 +333,7 @@ std::wstring GameWorld::ProjectText() const
 {
     if (planetIndex != 0)
     {
-        return L"문양의 메아리 · 유적 신호 조사";
+        return NemeaProgressText();
     }
     switch (planet.selectedProject)
     {
@@ -350,7 +350,7 @@ std::wstring GameWorld::ProjectHint() const
 {
     if (planetIndex != 0)
     {
-        return L"유적 단말에 다가가 E로 조사하세요. 리브의 문양이 반응합니다.";
+        return NemeaHint();
     }
     switch (planet.selectedProject)
     {
@@ -365,6 +365,10 @@ std::wstring GameWorld::ProjectHint() const
 
 const std::vector<std::wstring>& GameWorld::ProjectHistory() const
 {
+    if (planetIndex != 0)
+    {
+        return nemea.history;
+    }
     switch (planet.selectedProject)
     {
         case Projects::Harbor:
