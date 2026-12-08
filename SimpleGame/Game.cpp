@@ -173,6 +173,7 @@ void Game::Tick(float dt)
     {
         UpdateModelBindings();
         FaceRecoveryPartners();
+        FaceCaptainAim();
         UpdateNemeaModels();
     }
     else

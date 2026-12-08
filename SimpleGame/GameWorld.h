@@ -90,10 +90,15 @@ public:
     // Camp reinforcements respawn guards in uncleared villages. Verification turns them off
     // to isolate other systems from enemy pressure.
     bool campReinforcements = true;
+    // Kael's covering fire. Verification turns it off where exact shot results are checked.
+    bool captainSupport = true;
     // Feedback events for the presentation layer: GameWorld records, Game consumes and clears.
     std::vector<Vec2> defeatEvents;
     float damageEvent = 0;
     float shotCooldown = 0, invulnerability = 0, magnetTime = 0, muzzleFlash = 0;
+    // Kael's covering fire: cooldown, and how long his model keeps facing the last target.
+    float captainShotCooldown = 0, captainAimTime = 0;
+    Vec2 captainAim = {0, 1}; // grid direction of the last companion shot
 
     struct SceneRoots
     {
@@ -337,6 +342,7 @@ private:
     void EnsureNavigation() const;
     void BuildFlow();
     void UpdateCombat(float dt);
+    void UpdateCaptainSupport(float dt);
     void UpdateEnemies(float dt);
     void UpdateProjectiles(float dt);
     void UpdateLoot(float dt);

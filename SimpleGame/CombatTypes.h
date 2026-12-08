@@ -127,6 +127,7 @@ public:
     float damage = 12;
     bool hostile = false;
     bool critical = false;
+    bool companion = false; // Kael's covering fire, drawn in its own color
     int pierces = 0;
     std::vector<ActorId> hitTargets;
 };

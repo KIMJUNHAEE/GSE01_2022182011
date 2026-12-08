@@ -108,6 +108,64 @@ void GameWorld::Fire(Vec2 position, Vec2 direction, bool hostile, float damage, 
     }
 }
 
+namespace
+{
+    // Kael's support shot: a light, steady supplement that scales with Liv's own damage.
+    constexpr float CaptainShotInterval = .9f;
+    constexpr float CaptainDamageRatio = .4f;
+    constexpr float CaptainReach = 330;    // projected px from Kael
+    constexpr float CaptainCoverage = 380; // only enemies already near Liv
+} // namespace
+
+// Kael follows behind and covers Liv: every shot goes to the enemy closest to Liv that he can
+// see. He never picks fights of his own and stays quiet while he works at the Nomad.
+void GameWorld::UpdateCaptainSupport(float dt)
+{
+    captainShotCooldown = (std::max)(0.f, captainShotCooldown - dt);
+    captainAimTime = (std::max)(0.f, captainAimTime - dt);
+    const auto* captain = scene.Find(captainId);
+    if (!captainSupport || !PlayerActive() || !captain || !captain->IsActive() || CaptainAtShip() ||
+        captainShotCooldown > 0)
+    {
+        return;
+    }
+    const Vec2 from = Project(CaptainPosition());
+    const Vec2 player = Project(PlayerPosition());
+    bool found = false;
+    Vec2 target;
+    float best = CaptainCoverage;
+    for (const auto& enemy : scene.Actors<Enemy>())
+    {
+        if (enemy.health <= 0)
+        {
+            continue;
+        }
+        const Vec2 position = Project(enemy.Position());
+        const float nearLiv = Distance(position, player);
+        if (nearLiv >= best || Distance(position, from) > CaptainReach ||
+            !ClearPath(CaptainPosition(), enemy.Position(), .05f))
+        {
+            continue;
+        }
+        best = nearLiv;
+        target = enemy.Position();
+        found = true;
+    }
+    if (!found)
+    {
+        return;
+    }
+    if (scene.Actors<Projectile>().size() < 160)
+    {
+        auto& shot = Spawn(Projectile{CaptainPosition(), Normalize(Project(target) - from), 560,
+                                      CaptainReach + 40, stats.Damage() * CaptainDamageRatio});
+        shot.companion = true;
+    }
+    captainAim = Normalize(target - CaptainPosition());
+    captainAimTime = .45f;
+    captainShotCooldown = CaptainShotInterval;
+}
+
 void GameWorld::UpdateCombat(float dt)
 {
     BuildFlow();
@@ -128,6 +186,7 @@ void GameWorld::UpdateCombat(float dt)
         muzzleFlash = .065f;
         ++shotsFired;
     }
+    UpdateCaptainSupport(dt);
     if (PlayerActive())
     {
         UpdateEnemies(dt);

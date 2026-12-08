@@ -506,6 +506,27 @@ void Game::Draw(const ModelActor& actor)
 }
 
 // Characters in a recovery handover or repair turn to face each other.
+// Kael turns toward the enemy he just shot; walking takes over again once the aim fades.
+void Game::FaceCaptainAim()
+{
+    if (world.captainAimTime <= 0)
+    {
+        return;
+    }
+    for (const auto& character : world.scene.Actors<Character>())
+    {
+        const auto attachment = modelAttachments.find(character.Id());
+        if (!character.captain || attachment == modelAttachments.end())
+        {
+            continue;
+        }
+        if (auto* model = world.scene.Find<ModelActor>(attachment->second))
+        {
+            model->yaw = std::atan2(world.captainAim.x, world.captainAim.y);
+        }
+    }
+}
+
 void Game::FaceRecoveryPartners()
 {
     const auto& recovery = world.planet.recovery;

@@ -567,6 +567,7 @@ namespace
         shooting.scene.Clear<Enemy>();
         shooting.SetPlayerPosition({0, -50});
         shooting.stats.perks[0] = true;
+        shooting.captainSupport = false; // count only Liv's piercing shot
         shooting.aim = {1, 0};
         for (int i = 0; i < 3; ++i)
         {
@@ -1002,6 +1003,30 @@ namespace
         Require(n.stage == NemeaStage::Investigating && !w.NemeaShopAvailable() &&
                     !w.WaveAvailable() && w.FindRoute(w.PlayerPosition(), n.bossSpawn).empty(),
                 "네메아 did not start sealed in the investigation stage");
+        {
+            // Kael covers Liv: with Liv holding fire, an enemy in reach still takes damage.
+            GameWorld support = w;
+            support.scene.Clear<Enemy>();
+            Enemy target;
+            target.kind = EnemyKind::ShardCrawler;
+            target.SetPosition(support.PlayerPosition() + Vec2{3, 0});
+            target.home = target.Position();
+            target.health = target.maxHealth = 1e4f;
+            const ActorId id = support.Spawn(target).Id();
+            bool companionShot = false;
+            for (int i = 0; i < 120; ++i)
+            {
+                support.stats.health = 1e6f;
+                support.Update(1 / 60.f);
+                for (const auto& shot : support.scene.Actors<Projectile>())
+                {
+                    companionShot = companionShot || shot.companion;
+                }
+            }
+            const auto* hit = support.scene.Find<Enemy>(id);
+            Require(companionShot && hit && hit->health < 1e4f,
+                    "Kael did not support Liv with covering fire");
+        }
         w.stats.health = 1e6f;
         TalkTo(w, n.arin, .5f);
         Require(n.metArin, "Arin's first meeting did not play");
@@ -1269,6 +1294,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         combat.Start();
         combat.scene.Clear<Enemy>();
         combat.campReinforcements = false; // Isolate projectile and pickup checks.
+        combat.captainSupport = false;
         combat.Spawn(Projectile{combat.PlayerPosition(), {1, 0}, 400, 40, 12, false, false});
         combat.Update(.05f);
         Require(combat.scene.Actors<Projectile>().size() == 1 &&
