@@ -106,6 +106,7 @@ public:
     Vec2 RelayPosition(int index) const;
     Vec2 MemoryPosition(int index) const;
     Vec2 ShipPosition() const;
+    Vec2 ShipBoardingPosition() const;
     Vec2 CorePosition() const;
     Vec2 ResidentPosition() const;
 

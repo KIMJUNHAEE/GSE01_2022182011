@@ -179,11 +179,16 @@ bool GameWorld::ValidateNavigation() const
         bool reachable = false;
         // Match interaction range; a one-tile grid can place the closest node 1.58 tiles away
         // from a half-tile relay, even though its collision-tested approach is reachable.
-        float radius = prop.kind == PropKind::Ship ? 2.6f : 1.8f;
+        const bool ship = prop.kind == PropKind::Ship;
+        const Vec2 target = ship ? ShipBoardingPosition() : prop.Position();
+        const float radius = ship ? PlanetRules::NomadBoardingReach : 1.8f;
+        if (ship && (NearestNode(target) < 0 || !Walkable(target + Vec2{0, .85f}, .15f)))
+        {
+            return false;
+        }
         for (int i = 0; i < navigation.Count() && !reachable; ++i)
         {
-            reachable =
-                navigation.IsOpen(i) && Distance(navigation.Position(i), prop.Position()) < radius;
+            reachable = navigation.IsOpen(i) && Distance(navigation.Position(i), target) < radius;
         }
         if (!reachable)
         {

@@ -132,7 +132,7 @@ void GameWorld::BeginSurvival()
     scene.Clear<Projectile>();
     survivalCallout = 0;
     // 카엘 returns to the Nomad to charge the jump drive; she no longer follows Liv.
-    const Vec2 berth = ShipPosition() + Vec2{2.4f, .4f};
+    const Vec2 berth = ShipBoardingPosition() + Vec2{0, .85f};
     if (Walkable(berth, .15f))
     {
         SetCaptainPosition(berth);
@@ -241,7 +241,9 @@ void GameWorld::GenerateRuins()
     {
         Spawn(Terrain({-20.f, float(y)}, 6, 41, 1));
     }
-    shipId = Spawn(Prop(PropKind::Ship, {-6, -2}, 3, 2.5f, 78)).Id();
+    shipId = Spawn(Prop(PropKind::Ship, {-6, -2}, PlanetRules::NomadWidth, PlanetRules::NomadDepth,
+                        PlanetRules::NomadHeight))
+                 .Id();
     scene.Add(SceneEffect(EffectKind::LandingPad), shipId);
     Prop ruin(PropKind::Core, {6, -6}, 1.2f, 1.2f, 100);
     coreId = Spawn(ruin).Id();

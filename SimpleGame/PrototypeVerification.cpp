@@ -1110,8 +1110,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         // Render each atlas cell using a real speaker label and the in-game dialogue card.
         const std::pair<const char*, const Script*> portraitSamples[] = {
             {"sera", &Story::SeraFirstMeeting}, {"luna", &Story::LunaBlocked},
-            {"theo", &Story::TeoIdle},         {"ian", &Story::IanWaiting},
-            {"mira", &Story::MiraWaiting},     {"leon", &Story::LeonBlocked},
+            {"theo", &Story::TeoIdle},          {"ian", &Story::IanWaiting},
+            {"mira", &Story::MiraWaiting},      {"leon", &Story::LeonBlocked},
         };
         for (const auto& [name, lines] : portraitSamples)
         {
@@ -1313,7 +1313,13 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         }
         Require(w.phase == ChapterPhase::DepartureReady && w.scene.Actors<Enemy>().empty(),
                 "180-second survival did not unlock a safe departure");
-        WalkTo(w, w.ShipPosition(), 2.4f);
+        Require(Length(w.Objective() - w.ShipBoardingPosition()) < .01f &&
+                    !w.Walkable(w.ShipPosition()) && w.Walkable(w.ShipBoardingPosition()),
+                "Nomad boarding objective does not lead to an open point beside the hull");
+        WalkTo(w, w.ShipBoardingPosition(), PlanetRules::NomadBoardingReach);
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "21-nomad-landing.bmp");
         w.Interact();
         Require(w.view == View::Ending && w.phase == ChapterPhase::Departing,
                 "Ship interaction did not complete the chapter");

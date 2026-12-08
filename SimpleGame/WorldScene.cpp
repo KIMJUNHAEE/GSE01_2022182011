@@ -66,6 +66,11 @@ Vec2 GameWorld::ShipPosition() const
     return RequiredActor(scene, shipId).Position();
 }
 
+Vec2 GameWorld::ShipBoardingPosition() const
+{
+    return ShipPosition() + Vec2{PlanetRules::NomadWidth * .5f + .65f, 0};
+}
+
 Vec2 GameWorld::CorePosition() const
 {
     return RequiredActor(scene, coreId).Position();

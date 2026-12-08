@@ -60,7 +60,7 @@
     },
     "Prop.Ship": {
       "assets": [
-        "SM_COM_SHIP_000_Nomad"
+          "SM_COM_SHIP_001_Nomad"
       ],
       "fit_footprint": true
     },
@@ -109,7 +109,7 @@
       "assets": [
         "SM_COM_MOD_000_LandingPad"
       ],
-      "scale": 0.65
+        "scale": 0.76
     },
     "Enemy.Drone": {
       "assets": [

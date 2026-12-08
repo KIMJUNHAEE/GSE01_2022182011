@@ -354,7 +354,7 @@ void Game::DrawProp(const Prop& o)
         return;
     }
     objectAlpha = 1;
-    if ((o.kind == PropKind::Habitat || o.kind == PropKind::Archive) &&
+    if ((o.kind == PropKind::Habitat || o.kind == PropKind::Archive || o.kind == PropKind::Ship) &&
         GameWorld::Project(o.Position()).y > GameWorld::Project(world.PlayerPosition()).y)
     {
         Vec2 player = P(world.PlayerPosition(), 35);
@@ -450,28 +450,32 @@ void Game::DrawProp(const Prop& o)
     }
     else if (o.kind == PropKind::Ship)
     {
-        // Angled hull, inset canopy, paired engine nacelles and landing struts.
+        // The simplified rendering uses the same nose direction and footprint as the model.
+        const float wing = o.Width() * .35f;
         for (float side : {-1.f, 1.f})
         {
-            Box(o.Position() + Vec2{-.2f, side * .9f}, 1.7f, .48f, 11, 22, Color(0x727d80),
+            Box(o.Position() + Vec2{side * wing, -.27f}, .65f, 2.02f, 17, 26, Color(0xb1bdbf),
                 Color(0x354b56), Color(0x263d4a));
-            Vec2 engine = P(o.Position() + Vec2{-.95f, side * .9f}, 24);
+            Vec2 engine = P(o.Position() + Vec2{side * wing, -1.32f}, 29);
             canvas.QueueGlow(engine, 40 * zoom, 22 * zoom, Teal.Fade(.5f));
             canvas.Ellipse(engine, 7 * zoom, 5 * zoom, Teal);
-            canvas.Line(P(o.Position() + Vec2{.4f, side * .8f}, 0),
-                        P(o.Position() + Vec2{.4f, side * .8f}, 24), Color(0xa1aaa8), 4 * zoom);
+            Box(o.Position() + Vec2{side * wing, -.73f}, .12f, .55f, 42, 21, Color(0xf0b15d),
+                Color(0x95764a), Color(0x526671));
+            canvas.Line(P(o.Position() + Vec2{side * wing, -.5f}, 0),
+                        P(o.Position() + Vec2{side * wing, -.5f}, 22), Color(0xa1aaa8), 4 * zoom);
         }
-        Box(o.Position(), 2.5f, 1.3f, 25, 28, Color(0x8c9796), Color(0x526771), Color(0x314955));
-        Vec2 a = P(o.Position() + Vec2{1.9f, 0}, 31), b = P(o.Position() + Vec2{.5f, -.67f}, 53),
-             d = P(o.Position() + Vec2{.5f, .67f}, 53);
-        canvas.Triangle(a, b, d, Color(0x9ea8a2));
-        canvas.Triangle(a, d, P(o.Position() + Vec2{.5f, .67f}, 25), Color(0x566d76));
-        Box(o.Position() + Vec2{.18f, 0}, 1.05f, .8f, 53, 18, Color(0x739d9e), Color(0x315867),
-            Color(0x1c404f));
-        canvas.Line(P(o.Position() + Vec2{-.25f, .41f}, 68), P(o.Position() + Vec2{.55f, .41f}, 68),
+        Box(o.Position() + Vec2{0, -.15f}, 1.48f, 2.17f, 23, 25, Color(0xc0ced1), Color(0x677e8b),
+            Color(0x415965));
+        const Vec2 nose = P(o.Position() + Vec2{0, o.Depth() * .5f}, 27);
+        const Vec2 left = P(o.Position() + Vec2{-.74f, .94f}, 48);
+        const Vec2 right = P(o.Position() + Vec2{.74f, .94f}, 48);
+        canvas.Triangle(nose, left, right, Color(0xd2d9d5).Fade(objectAlpha));
+        canvas.Triangle(nose, right, P(o.Position() + Vec2{.74f, .94f}, 23),
+                        Color(0x687e8b).Fade(objectAlpha));
+        Box(o.Position() + Vec2{0, .2f}, .95f, 1.21f, 48, 15, Color(0x547d97), Color(0x254764),
+            Color(0x1c3d54));
+        canvas.Line(P(o.Position() + Vec2{.8f, -.16f}, 40), P(o.Position() + Vec2{.8f, .17f}, 40),
                     Teal.Fade(.8f), 2 * zoom);
-        canvas.Line(P(o.Position() + Vec2{-.8f, .7f}, 43), P(o.Position() + Vec2{-.2f, .7f}, 43),
-                    Gold, 3 * zoom);
     }
     else if (o.kind == PropKind::Citizen)
     {

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ModelRenderer.h"
+#include "Planet.h"
 #include "Renderer.h"
 #include <set>
 #include <stdexcept>
@@ -174,8 +175,18 @@ void VerifyLowPolyModels(Renderer& renderer)
               std::abs(lamp->ScaleFor(*library.Load(library.Binding("Prop.Lamp")), .12f, .12f) -
                        .8f) < .0001f,
           "Lamp was shrunk to its narrow collision box");
-    ModelActor pad(library.Single(library.Binding("Effect.LandingPad")), .65f,
-                   RenderLayer::GroundEffect);
+    const auto nomad = library.Load(library.Binding("Prop.Ship"));
+    const auto oldNomad = library.Load("SM_COM_SHIP_000_Nomad");
+    const auto* shipBinding = library.FindBinding("Prop.Ship");
+    Check(shipBinding && nomad != oldNomad && nomad->triangleCount > 10 * oldNomad->triangleCount,
+          "Nomad still uses the low-detail hull");
+    const float shipScale =
+        shipBinding->ScaleFor(*nomad, PlanetRules::NomadWidth, PlanetRules::NomadDepth);
+    Check((nomad->maximum.x - nomad->minimum.x) * shipScale >= PlanetRules::NomadWidth - .01f &&
+              (nomad->maximum.z - nomad->minimum.z) * shipScale >= PlanetRules::NomadDepth - .01f,
+          "Nomad does not fill the authored footprint");
+    ModelActor pad(library.Single(library.Binding("Effect.LandingPad")),
+                   library.FindBinding("Effect.LandingPad")->scale, RenderLayer::GroundEffect);
     Check(pad.Layer() == RenderLayer::GroundEffect, "Landing pad covers world-layer actors");
     for (const auto& id : library.AssetIds())
     {

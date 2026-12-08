@@ -295,6 +295,15 @@ void GameWorld::UpdateNearby()
         {
             continue;
         }
+        if (p.kind == PropKind::Ship)
+        {
+            if (Distance(PlayerPosition(), ShipBoardingPosition()) <
+                PlanetRules::NomadBoardingReach)
+            {
+                ship = p.Id();
+            }
+            continue;
+        }
         Vec2 delta = PlayerPosition() - p.Position();
         if (facility)
         {
@@ -303,14 +312,6 @@ void GameWorld::UpdateNearby()
                      (std::max)(0.f, std::abs(delta.y) - p.Depth() * .5f)};
         }
         const float d = Length(delta);
-        if (p.kind == PropKind::Ship)
-        {
-            if (d < 2.7f)
-            {
-                ship = p.Id();
-            }
-            continue;
-        }
         int priority = p.kind == PropKind::Citizen                       ? 1
                        : planet.homes.find(p.Id()) != planet.homes.end() ? 0
                                                                          : 2;
@@ -822,7 +823,7 @@ Vec2 GameWorld::Objective() const
     }
     if (phase == ChapterPhase::DepartureReady)
     {
-        return ShipPosition();
+        return ShipBoardingPosition();
     }
     const int project = GuidedProject();
     if (FacilityReady(project) && !restored[project])

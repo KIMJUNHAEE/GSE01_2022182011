@@ -373,12 +373,14 @@ void Game::UpdateModelBindings()
     modelBindingRevision = world.scene.StructureRevision();
 }
 
-// Buildings and trees in front of Liv turn half transparent (and she gets an outline).
+// Large scenery in front of Liv turns half transparent (and she gets an outline).
 float Game::ModelOpacity(const ModelActor& actor, const Prop* prop)
 {
     float opacity = 1;
     const bool tree = prop && prop->kind == PropKind::Tree && prop->modelBinding.empty();
-    if (prop && (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive) &&
+    if (prop &&
+        (tree || prop->kind == PropKind::Habitat || prop->kind == PropKind::Archive ||
+         prop->kind == PropKind::Ship) &&
         GameWorld::Project(prop->Position()).y > GameWorld::Project(world.PlayerPosition()).y)
     {
         const auto& asset = *actor.parts.front().asset;
