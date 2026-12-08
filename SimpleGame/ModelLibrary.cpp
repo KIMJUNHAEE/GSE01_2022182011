@@ -217,6 +217,10 @@ void ModelLibrary::Reload()
         {
             throw std::runtime_error("Duplicate asset ID: " + id);
         }
+        if (row.contains("rig_id"))
+        {
+            newAssetRigs[id] = row.at("rig_id").get<std::string>();
+        }
     }
     for (const auto& slot : catalog.at("slots").items())
     {

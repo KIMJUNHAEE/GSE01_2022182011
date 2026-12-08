@@ -170,7 +170,18 @@ def main():
         used.update(binding["assets"])
     mobs = {p.stem for p in glbs if p.parent.name == "Mobs"}
     assert len(mobs) == 7 and mobs <= used, "Every completed mob must have a runtime binding"
-    assert preset_ids <= used, "Every completed NPC preset must have a runtime binding"
+    assert preset_ids - {"NPC_000_Kael"} <= used, "Every resident preset must have a runtime binding"
+    kael_id, = bindings["Character.Captain"]["assets"]
+    assert kael_id == "CH_COM_Kael"
+    kael = next(row for row in catalog["assets"] if row["asset_id"] == kael_id)
+    assert kael["rig_id"] == "SK_NPC_Common"
+    assert (ROOT / "Source/CH_COM_Kael.blend").is_file()
+    kael_glb = glbs[ROOT / kael["file"]]
+    assert len(kael_glb.data["skins"]) == 1
+    triangles = sum(kael_glb.data["accessors"][p["indices"]]["count"] // 3
+                    for mesh in kael_glb.data["meshes"] for p in mesh["primitives"])
+    assert triangles == kael["triangles"] < 6500
+    assert {clip["name"] for clip in kael_glb.data["animations"]} >= {"Idle", "Walk", "Run"}
     scenery_source = "\n".join((ROOT.parents[3] / f"SimpleGame/{name}.cpp").read_text(encoding="utf-8")
                                for name in ("PlanetGeneration", "PlanetSimulation", "Chapter",
                                             "RecoveryProject", "GardenProject", "HarborProject"))
@@ -254,13 +265,13 @@ def main():
     for asset_id in ("CH_NEM_Arin", "CH_NEM_Rook", "BOSS_NEM_SealGuardian"):
         assert {"Idle", "Walk", "Run"} <= {clip["clip_id"] for clip in named[asset_id]["clips"]
                                           if clip["reused"]}, asset_id
-    for key in ("Prop.Lamp", "Prop.Relay", "NPC.Story", "NPC.Captain"):
+    for key in ("Prop.Lamp", "Prop.Relay", "NPC.Story", "Character.Captain"):
         assert not bindings[key].get("fit_footprint", False), f"Narrow collision boxes shrink {key}"
     assert all(row["loop"] == (row["clip_id"] in {"Idle", "Walk", "Run"}) for row in clips)
     print(f"PASS {len(glbs)} GLBs: geometry, normals, indices, weights, inverse binds, animation accessors")
     print(f"PASS {len(presets)} NPC presets, palettes, runtime bindings, {shared_parts} parts sharing one named skeleton")
     print(f"PASS {len(clips)} rig clip metadata entries; read-only asset compatibility check only")
-    print(f"PASS {len(bindings)} runtime visual profiles: all 7 mobs, 16 NPC presets, village scenery")
+    print(f"PASS {len(bindings)} runtime visual profiles, including Kael's skinned portrait model")
     print("PASS 33 village assets: 15 home types, 15 landmarks, 3 facilities; single-material vertex colors")
     print("PASS 13 Nemea models: triangle budgets, embedded textures, skinned rigs and active clips")
     print(f"PASS schema compatibility: rig catalog {rigs['schema_version']}, required loader metadata fields, invalid/major-version rejection")

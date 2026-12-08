@@ -157,9 +157,14 @@ void VerifyLowPolyModels(Renderer& renderer)
         }
     }
     Check(mobs.size() == 7, "Not all seven completed mobs are bound");
-    Check(library.Binding("NPC.Captain") == "NPC_000_Kael" &&
+    Check(library.Binding("Character.Captain") == "CH_COM_Kael" &&
               library.Binding("NPC.Story") == "NPC_001_Sera",
-          "Named story characters lost their authored presets");
+          "Named story characters lost their authored models");
+    const auto captain = library.Single(library.Binding("Character.Captain"));
+    ModelActor kael(captain);
+    Check(!captain.parts.front()->skins.empty() && captain.motions.at("Run").suggestedSpeed > 0 &&
+              kael.Play("Idle") && kael.Play("Walk") && kael.Play("Run"),
+          "Kael's portrait model lost its shared locomotion");
     for (const auto& id : library.PresetIds())
     {
         ModelActor npc(library.AssembleNpc(id));

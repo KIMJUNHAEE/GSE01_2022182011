@@ -349,7 +349,7 @@ void Game::UpdateModelBindings()
     {
         if (character.captain)
         {
-            bind(character, "NPC.Captain", 0, 0, 0, true);
+            bind(character, "Character.Captain", 0, 0, 0);
         }
         else
         {

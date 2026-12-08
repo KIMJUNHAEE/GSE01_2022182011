@@ -133,9 +133,9 @@
       ],
       "fit_footprint": true
     },
-    "NPC.Captain": {
+    "Character.Captain": {
       "assets": [
-        "NPC_000_Kael"
+        "CH_COM_Kael"
       ]
     },
     "NPC.Story": {

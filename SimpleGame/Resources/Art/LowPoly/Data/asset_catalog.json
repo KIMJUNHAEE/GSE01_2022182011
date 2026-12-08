@@ -3192,6 +3192,15 @@
       ]
     },
     {
+      "asset_id": "CH_COM_Kael",
+      "mesh_name": "CH_COM_Kael",
+      "category": "COM",
+      "label_ko": "카엘 · 노마드의 선장",
+      "file": "Meshes/COM/CH_COM_Kael.glb",
+      "rig_id": "SK_NPC_Common",
+      "triangles": 3592
+    },
+    {
       "asset_id": "PROP_NEM_RecordModule",
       "mesh_name": "PROP_NEM_RecordModule",
       "category": "NEMEA",
