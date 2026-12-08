@@ -328,6 +328,23 @@ namespace
         GameWorld restarted(42);
         Require(world.monitoring.sessionId != restarted.monitoring.sessionId,
                 "Restart reused monitoring session identity");
+        Require(json.find("\"nemea\":") == std::string::npos &&
+                    json.find("\"captainSupport\":true") != std::string::npos,
+                "Elysium snapshot sent 네메아 data or missed Kael's support state");
+        // 네메아: five zones, the three crew NPCs and the planet-2 progress block.
+        GameWorld nemea(42, 1);
+        json = BuildMonitoringSnapshot(nemea, 1);
+        size_t crew = 0;
+        for (size_t at = json.find("\"role\":\"crew\""); at != std::string::npos;
+             at = json.find("\"role\":\"crew\"", at + 1))
+        {
+            ++crew;
+        }
+        Require(crew == 3 &&
+                    json.find("\"nemea\":{\"stage\":\"investigating\"") != std::string::npos &&
+                    json.find("\"mood\":\"sealed\"") != std::string::npos &&
+                    json.find("\"camps\":[") != std::string::npos,
+                "네메아 monitoring snapshot is missing crew, stage, core seal or camps");
     }
 
     void VerifyPlanetSimulation()

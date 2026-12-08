@@ -180,6 +180,42 @@ class UpdateCheckTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_snapshot(broken)
 
+    @staticmethod
+    def nemea_snapshot():
+        data = snapshot()
+        data["villages"][0].update(name="신호 중심부", alignment="unknown", mood="sealed")
+        data["npcs"].append({"id": "9", "name": "아린", "role": "crew", "state": "working",
+                             "active": True, "visible": True, "villageId": 0,
+                             "position": {"x": 1, "y": 1}, "health": None})
+        data["nemea"] = {
+            "stage": "bossReady", "progressText": "모듈 2 / 2", "hint": "로크에게 가세요",
+            "coreSealed": False, "canFastTravel": True,
+            "story": {"metArin": True, "pico": "delivered", "modulesDelivered": 2},
+            "shop": {"open": True, "available": True,
+                     "items": [{"level": 10, "maxLevel": 10, "nextCost": None},
+                               {"level": 2, "maxLevel": 10, "nextCost": 20},
+                               {"level": 0, "maxLevel": 5, "nextCost": 12}]},
+            "boss": {"alive": False, "health": 0, "maxHealth": 0, "phase": 1, "defeated": False},
+            "wave": {"active": False, "remaining": 0, "duration": 180, "enemies": 0, "cleared": 0},
+            "camps": [{"id": 0, "name": "외곽 유적", "story": True, "alive": 4, "respawn": 0}],
+        }
+        return data
+
+    def test_nemea_section(self):
+        validate_snapshot(self.nemea_snapshot())
+        broken = self.nemea_snapshot()
+        broken["nemea"]["stage"] = "ruins"
+        with self.assertRaises(ValueError):
+            validate_snapshot(broken)
+        broken = self.nemea_snapshot()
+        broken["nemea"]["shop"]["items"][0]["level"] = -1
+        with self.assertRaises(ValueError):
+            validate_snapshot(broken)
+        broken = self.nemea_snapshot()
+        broken["villages"][0]["mood"] = "haunted"
+        with self.assertRaises(ValueError):
+            validate_snapshot(broken)
+
 
 class HttpTests(unittest.TestCase):
     @classmethod

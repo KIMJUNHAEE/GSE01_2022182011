@@ -12,6 +12,7 @@
 #include <sstream>
 #include <utility>
 #include <algorithm>
+#include <array>
 
 namespace
 {
@@ -188,6 +189,107 @@ namespace
         result.Raw("position", position.Json());
         return result;
     }
+
+    // 네메아 story, shop, boss, wave and camps (sent only while planetIndex != 0).
+    std::string NemeaJson(const GameWorld& world)
+    {
+        using namespace NemeaRules;
+        const auto& n = world.nemea;
+        static const char* stages[] = {"investigating", "analyzing", "analysisReady",
+                                       "bossReady",     "bossFight", "complete"};
+        static const char* picoStates[] = {"blocked", "departing", "playerCarrying", "delivered"};
+        Object result, story, shop, boss, wave;
+        result.Text("stage", stages[std::clamp((int)n.stage, 0, 5)]);
+        result.Text("progressText", world.NemeaProgressText());
+        result.Text("hint", world.NemeaHint());
+        result.Bool("coreSealed", world.scene.Find(n.coreBarrier) != nullptr);
+        result.Bool("canFastTravel", world.CanFastTravel());
+
+        story.Bool("metArin", n.metArin);
+        story.Text("pico", picoStates[std::clamp((int)n.pico, 0, 3)]);
+        story.Bool("picoPowered", n.picoPowered);
+        story.Bool("originalDelivered", n.originalDelivered);
+        story.Bool("executionDelivered", n.executionDelivered);
+        story.Bool("executionByPlayer", n.executionByPlayer);
+        story.Num("modulesDelivered", world.NemeaModulesDelivered());
+        story.Num("analysisTime", n.analysisTime);
+        story.Num("analysisSeconds", AnalysisSeconds);
+        story.Bool("comparisonSeen", n.comparisonSeen);
+        story.Bool("returnTalked", n.returnTalked);
+        story.Bool("endingSeen", n.endingSeen);
+        story.Num("historyLines", n.history.size());
+        result.Raw("story", story.Json());
+
+        shop.Bool("open", n.shopOpen);
+        shop.Bool("available", world.NemeaShopAvailable());
+        Array items;
+        for (int i = 0; i < ShopItems; ++i)
+        {
+            const int level = world.stats.upgrades[i];
+            Object item;
+            item.Num("level", level);
+            item.Num("maxLevel", ShopMaxLevel[i]);
+            item.Raw("nextCost",
+                     level >= ShopMaxLevel[i] ? "null" : std::to_string(ShopCost(i, level)));
+            items.Add(item);
+        }
+        shop.Raw("items", items.Json());
+        result.Raw("shop", shop.Json());
+
+        boss.Bool("alive", world.scene.Find<Enemy>(n.boss) != nullptr);
+        boss.Num("health", n.bossHealth);
+        boss.Num("maxHealth", n.bossMaxHealth);
+        boss.Num("phase", n.bossPhase);
+        boss.Bool("defeated", n.bossDefeated);
+        boss.Bool("storyCompleted", n.storyCompleted);
+        result.Raw("boss", boss.Json());
+
+        int waveEnemies = 0;
+        std::array<int, CampCount> alive = {};
+        for (const auto& enemy : world.scene.Actors<Enemy>())
+        {
+            if (enemy.health <= 0)
+            {
+                continue;
+            }
+            waveEnemies += enemy.camp == WaveCamp;
+            if (enemy.camp >= 0 && enemy.camp < CampCount)
+            {
+                ++alive[enemy.camp];
+            }
+        }
+        wave.Bool("briefed", n.waveBriefed);
+        wave.Bool("active", n.wave.active);
+        wave.Num("warning", n.wave.warning);
+        wave.Num("remaining", n.wave.remaining);
+        wave.Num("duration", WaveSeconds);
+        wave.Num("round", n.wave.round);
+        wave.Num("cleared", n.wave.cleared);
+        wave.Num("kills", n.wave.kills);
+        wave.Num("enemies", waveEnemies);
+        wave.Num("enemyLimit", WaveEnemyLimit);
+        wave.Bool("lastSucceeded", n.wave.lastSucceeded);
+        wave.Num("lastScrap", n.wave.lastScrap);
+        wave.Num("lastExperience", n.wave.lastExperience);
+        result.Raw("wave", wave.Json());
+
+        static const wchar_t* campNames[CampCount] = {L"외곽 유적", L"기록 보관소", L"다리 앞",
+                                                      L"거점 동남", L"동남쪽 들판", L"서쪽 황야",
+                                                      L"북쪽 황야", L"남쪽 황야"};
+        Array camps;
+        for (int camp = 0; camp < CampCount; ++camp)
+        {
+            Object value;
+            value.Num("id", camp);
+            value.Text("name", campNames[camp]);
+            value.Bool("story", camp == RuinsCamp || camp == ArchiveCamp);
+            value.Num("alive", alive[camp]);
+            value.Num("respawn", n.respawn[camp]);
+            camps.Add(value);
+        }
+        result.Raw("camps", camps.Json());
+        return result.Json();
+    }
 } // namespace
 
 MonitoringState::MonitoringState()
@@ -247,8 +349,11 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
             ++activeNpcs;
             ++npcCounts[MonitoringVillageAt(world, character.Position())];
         }
-        Object npc = Entity(world, character, L"동료 선장", "companion",
-                            world.captainWalking ? "following" : "idle");
+        const char* captainState = world.CaptainAtShip()      ? "at_ship"
+                                   : world.captainAimTime > 0 ? "covering"
+                                   : world.captainWalking     ? "following"
+                                                              : "idle";
+        Object npc = Entity(world, character, L"카엘", "companion", captainState);
         npc.Raw("health", "null");
         npc.Text("healthTracking", "not_implemented");
         npcs.Add(npc);
@@ -269,6 +374,42 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
         const ResidentProfile* profile =
             resident == world.planet.residents.end() ? nullptr : &resident->second;
         std::string state = "idle";
+        // 네메아 crew are story NPCs without resident profiles.
+        const auto& n = world.nemea;
+        const NemeaWalker* walk = nullptr;
+        const wchar_t* crewName = nullptr;
+        if (world.planetIndex != 0)
+        {
+            const ActorId id = prop.Id();
+            if (id == n.arin)
+            {
+                crewName = L"아린";
+                walk = &n.arinWalk;
+            }
+            else if (id == n.rook)
+            {
+                crewName = L"로크";
+                walk = &n.rookWalk;
+            }
+            else if (id == n.picoBot)
+            {
+                crewName = L"피코";
+                walk = &n.picoWalk;
+            }
+        }
+        if (crewName)
+        {
+            state = world.NemeaNpcWorking(prop.Id()) ? "working"
+                    : !walk->arrived                 ? "walking"
+                                                     : "idle";
+            Object npc = Entity(
+                world, prop, crewName, "crew",
+                world.view == View::Dialogue && world.nearby == prop.Id() ? "talking" : state);
+            npc.Raw("health", "null");
+            npc.Text("healthTracking", "not_implemented");
+            npcs.Add(npc);
+            continue;
+        }
         if (profile)
         {
             switch (profile->activity)
@@ -358,25 +499,36 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
         mob.Num("health", enemy.health);
         mob.Num("maxHealth", enemy.maxHealth);
         mob.Num("camp", enemy.camp);
+        mob.Bool("elite", enemy.elite);
         mobs.Add(mob);
     }
     for (const auto& profile : world.monitoring.villages)
     {
-        if (world.planetIndex != 0 && profile.id != 0)
+        const bool nemeaZone = world.planetIndex != 0;
+        if (nemeaZone && profile.id >= NemeaRules::ZoneCount)
         {
             continue;
         }
         Object village, bounds;
         village.Num("id", profile.id);
         village.Text("name", profile.name);
-        village.Text("alignment", Alignment(profile.alignment));
+        // Elysium alignments are designer data for planet 1 only; 네메아 has no settlements.
+        village.Text("alignment", !nemeaZone        ? Alignment(profile.alignment)
+                                  : profile.id == 0 ? "neutral"
+                                                    : "unknown");
         village.Text("alignmentSource", "designer_metadata");
         const int threats = mobCounts[profile.id];
-        const bool projectVillage = Projects::IsProjectVillage(profile.id);
+        const bool projectVillage = !nemeaZone && Projects::IsProjectVillage(profile.id);
         const bool relay = projectVillage && world.restored[Projects::OfVillage(profile.id)];
-        const char* mood = threats > 0 ? "threatened" : relay ? "recovering" : "quiet";
+        const bool sealed = nemeaZone && profile.id == NemeaRules::Core &&
+                            world.nemea.stage < NemeaStage::BossReady;
+        const char* mood = sealed        ? "sealed"
+                           : threats > 0 ? "threatened"
+                           : relay       ? "recovering"
+                                         : "quiet";
         village.Text("mood", mood);
-        village.Text("moodSource", "derived_from_active_mobs_and_relay");
+        village.Text("moodSource", nemeaZone ? "derived_from_active_mobs_and_core_seal"
+                                             : "derived_from_active_mobs_and_relay");
         village.Num("npcCount", npcCounts[profile.id]);
         village.Num("mobCount", threats);
         int population = 0, homeCount = 0, vacant = 0, reserved = 0;
@@ -522,6 +674,9 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     progress.Num("survivalRemaining", world.survivalRemaining);
     progress.Bool("harborRestored", world.planet.harbor.complete);
     player.Num("scrap", world.stats.scrap);
+    player.Raw("upgrades", "[" + std::to_string(world.stats.upgrades[0]) + "," +
+                               std::to_string(world.stats.upgrades[1]) + "," +
+                               std::to_string(world.stats.upgrades[2]) + "]");
     player.Num("supplies", world.stats.supplies);
     // Chapter progress, story systems and presentation settings (see Monitoring/README.md).
     const auto flags = [](auto count, auto value)
@@ -591,6 +746,16 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     story.Bool("captainNearby", world.captainNearby);
     story.Bool("captainAtShip", world.CaptainAtShip());
     story.Num("captainToShip", GameWorld::Distance(world.CaptainPosition(), world.ShipPosition()));
+    // Kael's covering fire (Combat.cpp UpdateCaptainSupport).
+    int companionShots = 0;
+    for (const auto& shot : world.scene.Actors<Projectile>())
+    {
+        companionShots += shot.companion;
+    }
+    story.Bool("captainSupport", world.captainSupport);
+    story.Bool("captainShooting", world.captainAimTime > 0);
+    story.Num("captainShotCooldown", world.captainShotCooldown);
+    story.Num("companionProjectiles", companionShots);
     story.Num("survivalCallouts", world.SurvivalCalloutsPlayed());
     story.Raw("memories", flags(world.found.size(),
                                 [&](int i)
@@ -640,6 +805,10 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
     root.Raw("chapter", chapter.Json());
     root.Raw("story", story.Json());
     root.Raw("display", display.Json());
+    if (world.planetIndex != 0)
+    {
+        root.Raw("nemea", NemeaJson(world));
+    }
     Object planet;
     planet.Num("targetWalkingSeconds", PlanetRules::TravelSeconds);
     planet.Num("lettersDelivered", world.planet.lettersDelivered);
