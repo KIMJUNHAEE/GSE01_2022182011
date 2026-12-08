@@ -133,6 +133,10 @@ set(game_sources
     cgltf_impl.cpp
     Combat.cpp
     GameCombat.cpp
+    NemeaWorld.cpp
+    NemeaCombat.cpp
+    NemeaSave.cpp
+    GameNemea.cpp
     Game.cpp
     GameWorldDraw.cpp
     PrototypeVerification.cpp

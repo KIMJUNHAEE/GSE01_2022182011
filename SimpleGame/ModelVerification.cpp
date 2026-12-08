@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ModelRenderer.h"
+#include "Planet.h"
 #include "Renderer.h"
 #include <set>
 #include <stdexcept>
@@ -156,9 +157,14 @@ void VerifyLowPolyModels(Renderer& renderer)
         }
     }
     Check(mobs.size() == 7, "Not all seven completed mobs are bound");
-    Check(library.Binding("NPC.Captain") == "NPC_000_Kael" &&
+    Check(library.Binding("Character.Captain") == "CH_COM_Kael" &&
               library.Binding("NPC.Story") == "NPC_001_Sera",
-          "Named story characters lost their authored presets");
+          "Named story characters lost their authored models");
+    const auto captain = library.Single(library.Binding("Character.Captain"));
+    ModelActor kael(captain);
+    Check(!captain.parts.front()->skins.empty() && captain.motions.at("Run").suggestedSpeed > 0 &&
+              kael.Play("Idle") && kael.Play("Walk") && kael.Play("Run"),
+          "Kael's portrait model lost its shared locomotion");
     for (const auto& id : library.PresetIds())
     {
         ModelActor npc(library.AssembleNpc(id));
@@ -174,8 +180,18 @@ void VerifyLowPolyModels(Renderer& renderer)
               std::abs(lamp->ScaleFor(*library.Load(library.Binding("Prop.Lamp")), .12f, .12f) -
                        .8f) < .0001f,
           "Lamp was shrunk to its narrow collision box");
-    ModelActor pad(library.Single(library.Binding("Effect.LandingPad")), .65f,
-                   RenderLayer::GroundEffect);
+    const auto nomad = library.Load(library.Binding("Prop.Ship"));
+    const auto oldNomad = library.Load("SM_COM_SHIP_000_Nomad");
+    const auto* shipBinding = library.FindBinding("Prop.Ship");
+    Check(shipBinding && nomad != oldNomad && nomad->triangleCount > 10 * oldNomad->triangleCount,
+          "Nomad still uses the low-detail hull");
+    const float shipScale =
+        shipBinding->ScaleFor(*nomad, PlanetRules::NomadWidth, PlanetRules::NomadDepth);
+    Check((nomad->maximum.x - nomad->minimum.x) * shipScale >= PlanetRules::NomadWidth - .01f &&
+              (nomad->maximum.z - nomad->minimum.z) * shipScale >= PlanetRules::NomadDepth - .01f,
+          "Nomad does not fill the authored footprint");
+    ModelActor pad(library.Single(library.Binding("Effect.LandingPad")),
+                   library.FindBinding("Effect.LandingPad")->scale, RenderLayer::GroundEffect);
     Check(pad.Layer() == RenderLayer::GroundEffect, "Landing pad covers world-layer actors");
     for (const auto& id : library.AssetIds())
     {

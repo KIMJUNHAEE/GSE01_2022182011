@@ -71,6 +71,9 @@ Game::Game(Renderer& r) : renderer(r)
     portraits = loadIllustration("Resources/Textures/crew_portraits.png");
     elysiumPortraits = loadIllustration("Resources/Textures/elysium_npc_portraits.png");
     elysiumNavigation = loadIllustration("Resources/Textures/elysium_navigation.png");
+    nemeaPortraits[0] = loadIllustration("Resources/Textures/POR_NEM_Arin_Neutral.png");
+    nemeaPortraits[1] = loadIllustration("Resources/Textures/POR_NEM_Rook_Neutral.png");
+    nemeaPortraits[2] = loadIllustration("Resources/Textures/POR_NEM_Pico_Neutral.png");
     constexpr std::array<const char*, PlanetRules::VillageCount> districtPaths = {
         "Resources/Textures/elysium_landing.png", "Resources/Textures/elysium_residential.png",
         "Resources/Textures/elysium_garden.png", "Resources/Textures/elysium_harbor.png",
@@ -170,6 +173,12 @@ void Game::Tick(float dt)
     {
         UpdateModelBindings();
         FaceRecoveryPartners();
+        FaceCaptainAim();
+        UpdateNemeaModels();
+    }
+    else
+    {
+        world.nemea.gestures.clear();
     }
     if (world.view != View::Explore)
     {
@@ -322,6 +331,7 @@ Vec2 Game::MoveInput() const
 
 void Game::OnWorldReplaced(bool showArrival)
 {
+    nemeaClips.clear();
     SnapCamera();
     ClearInput();
     UpdateCharacterModels(true);
@@ -378,6 +388,18 @@ void Game::KeyTitle(unsigned char key)
         world.Start();
         arrival = 0;
     }
+    // Continue the 네메아 chapter from its save file.
+    if (key == 'c' && !world.Started() && GameWorld::HasSaveFile() &&
+        GameWorld::LoadProgress(world))
+    {
+        world.Start();
+        OnWorldReplaced(true);
+    }
+    // Debug shortcut: skip 엘리시움 and start 네메아 fresh, as if Liv had just departed.
+    if (key == '2' && !world.Started())
+    {
+        BeginWorld(GameWorld(world.mapSeed ^ 0x6ac1e581u, 1));
+    }
     if (key == KeyCode::Escape)
     {
         exitRequested = true;
@@ -390,14 +412,40 @@ void Game::KeyEnding(unsigned char key)
     {
         return;
     }
+    if (world.planetIndex != 0)
+    {
+        // 네메아 ends openly: the ending card returns to free exploration on the same planet.
+        world.view = View::Explore;
+        ClearInput();
+        return;
+    }
     // Growth, perks, scrap and supplies travel to the next planet.
     GameWorld next(world.mapSeed ^ 0x6ac1e581u, 1);
     next.stats = world.stats;
     BeginWorld(std::move(next));
+    world.SaveProgress();
 }
 
 void Game::KeyDefeat(unsigned char key)
 {
+    if (world.planetIndex != 0 && (key == 'r' || key == 'c'))
+    {
+        // R retries the boss from its checkpoint; otherwise (or with C) Liv wakes at the camp.
+        if (key == 'r' && world.BossFightActive() && world.RetryBoss())
+        {
+            OnWorldReplaced(false);
+        }
+        else if (world.ResumeAtCamp())
+        {
+            OnWorldReplaced(false);
+        }
+        else
+        {
+            SnapCamera();
+            ClearInput();
+        }
+        return;
+    }
     if (key == 'r' && world.RetrySurvival())
     {
         OnWorldReplaced(false);
@@ -662,8 +710,8 @@ void Game::Map(float x, float y, float w, float h, bool full)
                     .95f);
         if (district.kind == hovered)
         {
-            color = travel && world.HasVisitedVillage(hovered) ? Ui::Accent.Fade(.45f)
-                                                               : Ui::Info.Fade(.35f);
+            color = travel && world.CanFastTravelTo(hovered) ? Ui::Accent.Fade(.45f)
+                                                             : Ui::Info.Fade(.35f);
         }
         canvas.Quad(point({district.x0 - .5f, district.y0 - .5f}),
                     point({district.x1 + .5f, district.y0 - .5f}),
@@ -688,7 +736,28 @@ void Game::Map(float x, float y, float w, float h, bool full)
             canvas.Ellipse(point(world.MemoryPosition(i)), 3.5f * s, 3.5f * s, Ui::Text.Fade(.8f));
         }
     }
-    diamond(point(world.CorePosition()), 9, Ui::Danger);
+    if (world.planetIndex == 0)
+    {
+        diamond(point(world.CorePosition()), 9, Ui::Danger);
+    }
+    else
+    {
+        diamond(point(world.Objective()), 9, Ui::Accent);
+        if (world.NemeaShopAvailable())
+        {
+            if (const auto* bench = world.scene.Find(world.nemea.workbench))
+            {
+                diamond(point(bench->Position()), 6, Ui::Health);
+            }
+        }
+        if (world.nemea.storyCompleted)
+        {
+            if (const auto* relay = world.scene.Find(world.nemea.waveRelay))
+            {
+                diamond(point(relay->Position()), 7, Ui::Info);
+            }
+        }
+    }
     if (world.planetIndex == 0 && world.planet.recovery.stage != RecoveryStage::Complete)
     {
         diamond(point(world.RecoveryObjective()), 6, Ui::Accent.Fade(.8f));
@@ -708,6 +777,38 @@ void Game::Map(float x, float y, float w, float h, bool full)
     canvas.Triangle(p + Vec2{0, -7 * t}, p + Vec2{5 * t, 5 * t}, p + Vec2{-5 * t, 5 * t}, Ui::Text);
     if (!full)
     {
+        return;
+    }
+    if (world.planetIndex != 0)
+    {
+        static const wchar_t* zones[] = {L"탐사 거점", L"외곽 유적", L"기록 보관소", L"신호 중심부",
+                                         L"동남쪽 들판"};
+        for (const auto& district : world.districts)
+        {
+            if (district.kind < 0 || district.kind >= NemeaRules::ZoneCount)
+            {
+                continue;
+            }
+            const Vec2 v =
+                point({(district.x0 + district.x1) * .5f, (district.y0 + district.y1) * .5f});
+            const bool locked =
+                district.kind == NemeaRules::Core && world.nemea.stage < NemeaStage::BossReady;
+            const std::wstring name = zones[district.kind];
+            if (travel && world.CanFastTravelTo(district.kind))
+            {
+                const Vec2 icon = v + Vec2{0, -16};
+                canvas.Ellipse(icon, 10, 10, Ui::Ink.Fade(.9f));
+                Ui::Diamond(canvas, icon, 5, district.kind == hovered ? Ui::Text : Ui::Accent);
+            }
+            const float bw = canvas.Measure(name, 13, true) + 20;
+            Ui::RoundRect(canvas, v.x - bw * .5f, v.y - 4, bw, locked ? 40.f : 24.f, 8,
+                          Ui::Ink.Fade(.78f));
+            Ui::Center(canvas, v.x, v.y, name, 13, Ui::Text, true);
+            if (locked)
+            {
+                Ui::Center(canvas, v.x, v.y + 18, L"봉쇄됨", 11, Ui::Dim);
+            }
+        }
         return;
     }
     for (const auto& village : world.planet.villages)

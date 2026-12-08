@@ -13,6 +13,8 @@ struct PlayerStats
     float health = 100;
     int scrap = 0, supplies = 0;
     std::array<bool, 3> perks = {};
+    // Rook's permanent stat shop on 네메아: max health, attack, move speed levels.
+    std::array<int, 3> upgrades = {};
 
     int NextLevelExperience() const;
     float MaxHealth() const;
@@ -27,7 +29,54 @@ struct PlayerStats
 enum class EnemyKind
 {
     Drone,
-    Sentry
+    Sentry,
+    // 네메아 general enemies and the story boss.
+    ShardCrawler,
+    EchoGunner,
+    BreachRam,
+    SealEmitter,
+    SealGuardian
+};
+
+inline bool IsNemeaEnemy(EnemyKind kind)
+{
+    return kind >= EnemyKind::ShardCrawler;
+}
+
+// Projected-pixel radius that player shots must reach. Larger bodies are easier to hit.
+inline float EnemyHitRadius(EnemyKind kind)
+{
+    switch (kind)
+    {
+        case EnemyKind::SealGuardian:
+            return 52;
+        case EnemyKind::BreachRam:
+            return 28;
+        case EnemyKind::SealEmitter:
+        case EnemyKind::EchoGunner:
+            return 22;
+        default:
+            return 18;
+    }
+}
+
+// Attack phases of the 네메아 enemies. Each attack telegraphs, commits, then recovers.
+enum class EnemyState
+{
+    Roam,
+    Windup,
+    Attack,
+    Recover,
+    Reposition
+};
+
+// Boss pattern being telegraphed or executed (Enemy::pattern).
+enum class BossPattern
+{
+    None,
+    Charge,
+    Barrage,
+    Shockwave
 };
 
 class Enemy : public Actor
@@ -52,6 +101,16 @@ public:
     // Cached path-finding waypoint, refreshed a few times a second (GameWorld::ChaseTarget).
     Vec2 waypoint;
     float repathTimer = 0;
+    // 네메아 attack state. Direction and target are locked when the telegraph starts.
+    EnemyState state = EnemyState::Roam;
+    BossPattern pattern = BossPattern::None;
+    float stateTime = 0;
+    Vec2 lockDirection = {1, 0}; // projected screen direction
+    Vec2 lockTarget;             // grid position of a ground attack
+    float travelled = 0;
+    bool struck = false; // one hit per attack
+    bool elite = false;
+    int combo = 0;
 };
 
 class Projectile : public Actor
@@ -68,6 +127,7 @@ public:
     float damage = 12;
     bool hostile = false;
     bool critical = false;
+    bool companion = false; // Kael's covering fire, drawn in its own color
     int pierces = 0;
     std::vector<ActorId> hitTargets;
 };

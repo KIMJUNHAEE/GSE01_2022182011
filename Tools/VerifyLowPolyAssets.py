@@ -38,7 +38,11 @@ class Glb:
             offset += 8 + size
         self.data = json.loads(chunks[0x4E4F534A])
         self.binary = chunks.get(0x004E4942, b"")
-        assert not self.data.get("textures"), f"Flat-color renderer does not support textures: {path}"
+        if self.data.get("textures"):
+            assert self.data.get("images"), f"Textured asset is missing images: {path}"
+            assert all("uri" not in img and "bufferView" in img and
+                       img.get("mimeType") in {"image/png", "image/jpeg"}
+                       for img in self.data["images"]), f"Texture is not embedded: {path}"
         assert all("uri" not in b for b in self.data.get("buffers", []))
 
     def accessor(self, index):
@@ -166,7 +170,18 @@ def main():
         used.update(binding["assets"])
     mobs = {p.stem for p in glbs if p.parent.name == "Mobs"}
     assert len(mobs) == 7 and mobs <= used, "Every completed mob must have a runtime binding"
-    assert preset_ids <= used, "Every completed NPC preset must have a runtime binding"
+    assert preset_ids - {"NPC_000_Kael"} <= used, "Every resident preset must have a runtime binding"
+    kael_id, = bindings["Character.Captain"]["assets"]
+    assert kael_id == "CH_COM_Kael"
+    kael = next(row for row in catalog["assets"] if row["asset_id"] == kael_id)
+    assert kael["rig_id"] == "SK_NPC_Common"
+    assert (ROOT / "Source/CH_COM_Kael.blend").is_file()
+    kael_glb = glbs[ROOT / kael["file"]]
+    assert len(kael_glb.data["skins"]) == 1
+    triangles = sum(kael_glb.data["accessors"][p["indices"]]["count"] // 3
+                    for mesh in kael_glb.data["meshes"] for p in mesh["primitives"])
+    assert triangles == kael["triangles"] < 6500
+    assert {clip["name"] for clip in kael_glb.data["animations"]} >= {"Idle", "Walk", "Run"}
     scenery_source = "\n".join((ROOT.parents[3] / f"SimpleGame/{name}.cpp").read_text(encoding="utf-8")
                                for name in ("PlanetGeneration", "PlanetSimulation", "Chapter",
                                             "RecoveryProject", "GardenProject", "HarborProject"))
@@ -191,14 +206,74 @@ def main():
             width, depth = (max(p[axis] for p in positions) - min(p[axis] for p in positions)
                             for axis in (0, 2))
             assert width >= 4.8 and depth >= 4.0, f"Quest facility is undersized: {row['asset_id']}"
-    for key in ("Prop.Lamp", "Prop.Relay", "NPC.Story", "NPC.Captain"):
+    nemea = metadata("Data/nemea_assets.json", 1)
+    required_clips = {
+        "CH_NEM_Arin": {"Idle", "Walk", "Analyze", "ReceiveRecord"},
+        "CH_NEM_Rook": {"Idle", "Walk", "Repair", "ReceiveRecord"},
+        "CH_NEM_Pico": {"Idle", "Walk", "LiftClamps", "Deliver", "Standby", "Warning"},
+        "EN_NEM_ShardCrawler": {"Idle", "Walk", "SlashWindup", "Slash", "Hit", "Death"},
+        "EN_NEM_EchoGunner": {"Idle", "Walk", "Aim", "Fire", "Hit", "Death"},
+        "EN_NEM_BreachRam": {"Idle", "Walk", "Brace", "Charge", "Recover", "Hit", "Death"},
+        "EN_NEM_SealEmitter": {"Idle", "Walk", "Deploy", "Discharge", "Hit", "Death"},
+        "BOSS_NEM_SealGuardian": {"Idle", "Walk", "ChargeWindup", "Charge", "BarrageWindup",
+                                 "Barrage", "ShockwaveWindup", "Shockwave", "Hit", "Death"},
+        "PROP_NEM_WardenTerminal": {"Locked", "Unlock", "Unlocked"},
+    }
+    named = {row["asset"]["asset_id"]: row for row in nemea["models"]}
+    assert len(named) == 13 and required_clips.keys() <= named.keys()
+    for asset_id, row in named.items():
+        geometry = row["asset"]
+        glb = glbs[ROOT / geometry["file"]]
+        assert (ROOT / row["blend"]).is_file(), asset_id
+        assert abs(geometry["bounds_blender"][0][2]) < .025, asset_id
+        triangles = sum(glb.data["accessors"][p["indices"]]["count"] // 3
+                        for mesh in glb.data["meshes"] for p in mesh["primitives"])
+        assert abs(triangles - geometry["triangles"]) <= 2, asset_id
+        if asset_id.startswith("BOSS"):
+            assert 19000 <= triangles <= 21000, asset_id
+        else:
+            assert 0 < triangles < 9000, asset_id
+        texture = glb.data["images"][0]
+        view = glb.data["bufferViews"][texture["bufferView"]]
+        start = view.get("byteOffset", 0)
+        assert glb.binary[start:start+8] == b"\x89PNG\r\n\x1a\n", asset_id
+        size = 2048 if asset_id.startswith("BOSS") else 1024
+        assert struct.unpack_from(">II", glb.binary, start+16) == (size, size), asset_id
+        animations = {a["name"]: a for a in glb.data.get("animations", [])}
+        assert animations.keys() == {clip["clip_id"] for clip in row["clips"]}, asset_id
+        if asset_id in required_clips:
+            assert required_clips[asset_id] <= animations.keys(), asset_id
+            assert len(glb.data["skins"]) == 1, asset_id
+        for name, animation in animations.items():
+            if name in {"Locked", "Unlocked", "Standby", "Warning"}:
+                continue
+            moves = False
+            for channel in animation["channels"]:
+                sampler = animation["samplers"][channel["sampler"]]
+                samples = glb.accessor(sampler["output"])
+                for sample in samples[1:]:
+                    difference = math.dist(samples[0], sample)
+                    if channel["target"]["path"] == "rotation":
+                        difference = min(difference, math.dist(samples[0], tuple(-q for q in sample)))
+                    moves |= difference > .002
+            assert moves, (asset_id, name)
+    for asset_id, expected in (("EN_NEM_ShardCrawler", 6), ("EN_NEM_EchoGunner", 2),
+                               ("EN_NEM_SealEmitter", 3)):
+        glb = glbs[ROOT / named[asset_id]["asset"]["file"]]
+        assert sum(n.get("name", "").startswith("leg.") and n["name"].endswith(".upper")
+                   for n in glb.data["nodes"]) == expected, asset_id
+    for asset_id in ("CH_NEM_Arin", "CH_NEM_Rook", "BOSS_NEM_SealGuardian"):
+        assert {"Idle", "Walk", "Run"} <= {clip["clip_id"] for clip in named[asset_id]["clips"]
+                                          if clip["reused"]}, asset_id
+    for key in ("Prop.Lamp", "Prop.Relay", "NPC.Story", "Character.Captain"):
         assert not bindings[key].get("fit_footprint", False), f"Narrow collision boxes shrink {key}"
     assert all(row["loop"] == (row["clip_id"] in {"Idle", "Walk", "Run"}) for row in clips)
     print(f"PASS {len(glbs)} GLBs: geometry, normals, indices, weights, inverse binds, animation accessors")
     print(f"PASS {len(presets)} NPC presets, palettes, runtime bindings, {shared_parts} parts sharing one named skeleton")
     print(f"PASS {len(clips)} rig clip metadata entries; read-only asset compatibility check only")
-    print(f"PASS {len(bindings)} runtime visual profiles: all 7 mobs, 16 NPC presets, village scenery")
+    print(f"PASS {len(bindings)} runtime visual profiles, including Kael's skinned portrait model")
     print("PASS 33 village assets: 15 home types, 15 landmarks, 3 facilities; single-material vertex colors")
+    print("PASS 13 Nemea models: triangle budgets, embedded textures, skinned rigs and active clips")
     print(f"PASS schema compatibility: rig catalog {rigs['schema_version']}, required loader metadata fields, invalid/major-version rejection")
     print("NOTE: C++ loader / shaders / GPU rendering were not compiled or run.")
 

@@ -57,6 +57,9 @@ private:
     GLuint sky = 0, portraits = 0;
     GLuint elysiumPortraits = 0, elysiumNavigation = 0;
     std::array<GLuint, PlanetRules::VillageCount> elysiumDistrictArt{};
+    std::array<GLuint, 3> nemeaPortraits{}; // 아린, 로크, 피코 (transparent 3/4 body art)
+    // Clip last requested for each 네메아 model, so state changes start a clip only once.
+    std::map<ActorId, std::string> nemeaClips;
     float portraitAspect = .6f; // width / height of one atlas third
     Vec2 camera;
     float zoom = 1.08f, desiredZoom = 1.08f, typing = 0, arrival = 0;
@@ -118,6 +121,7 @@ private:
     bool HasModel(ActorId parent) const;
     void UpdateCharacterModels(bool resetMotion = false);
     void FaceRecoveryPartners();
+    void FaceCaptainAim();
     ModelActor& AttachModel(ActorId parent, const ModelAssembly& assembly, float scale);
     bool InView(const Actor& actor) const override;
     void DrawTile(Vec2 position, int tile);
@@ -144,13 +148,23 @@ private:
         Theo,
         Ian,
         Mira,
-        Leon
+        Leon,
+        // 네메아 illustrations, one texture each.
+        Arin,
+        Rook,
+        Pico
     };
     void Portrait(float x, float y, float w, float h, PortraitKind kind, float opacity = 1);
     void WorldScene();
     void DrawEnemy(const Enemy& enemy);
     void DrawPlayerHitRing(const SceneEffect& effect);
     void DrawEnemyWarning(const Enemy& enemy);
+    // 네메아 (GameNemea.cpp)
+    void UpdateNemeaModels();
+    void DrawNemeaWarning(const Enemy& enemy);
+    void DrawNemeaWorld();
+    void NemeaOverlay();
+    void NemeaEnding();
     void DrawAimGuide();
     void CombatHUD();
     void ChapterOverlay();

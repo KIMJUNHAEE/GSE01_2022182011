@@ -253,6 +253,10 @@ void GameWorld::GenerateVillagers()
                 const int column = number % 6;
                 const int style = (column + row * 2 + village) % 3;
                 Vec2 position = rooms[village] + Vec2{x, y} + HomeOffset(village, row, column);
+                if (village == 0 && x == -8 && std::abs(y) == 3)
+                {
+                    position.y += std::copysign(.55f, y);
+                }
                 // Open up a service yard and keep both alleys beside the facility usable.
                 if (Projects::IsProjectVillage(village) && std::abs(x) == 3 && (y == 3 || y == 8))
                 {

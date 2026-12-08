@@ -74,4 +74,25 @@ namespace Story
     extern const wchar_t* const NewsGood;  // appended to a village name
     extern const wchar_t* const NewsRumor; // appended to a village name
     extern const wchar_t* const ResidentNames[30];
+
+    // 7. 네메아 · 남겨진 문장 (스토리_대사.md 7장, 두번째행성_스토리_제작설정.txt 5~6장)
+    extern const Script NemeaFirstMeeting;
+    extern const Script ArinWaiting, ArinOneMore, ArinAnalyzing, ArinBossReady, ArinAfter;
+    extern const Script ArinReceiveOriginal, ArinReceiveExecution;
+    extern const Script RookIdle, RookShopReady, RookAnalyzing, RookAfter;
+    extern const Script PicoBlocked, PicoBlockedThreat, PicoDeparting, PicoCarrying;
+    extern const Script PicoDeliveredRadio, PicoHandedOver, PicoAfter;
+    extern const Script NemeaOriginalRecord;
+    extern const Script NemeaStatShopReady;
+    extern const Script NemeaAnalysisDoneRadio;
+    extern const Script NemeaComparison;
+    extern const Script WardenLocked, WardenAfter;
+    extern const Script NemeaBossIntro;
+    extern const Script NemeaBossDefeated;
+    extern const Script NemeaReturn;
+    extern const Script NemeaOpenEnding;
+    extern const Script NemeaWaveUnlocked, NemeaWaveBrief;
+    extern const Script NemeaWaveStart, NemeaWaveComplete, NemeaWaveFailed;
+    extern const Script NemeaNomad;
+    extern const wchar_t* const KaelNemea[3]; // before analysis, before boss, after boss
 } // namespace Story

@@ -55,8 +55,11 @@ def verify(seed, extreme=None):
                 home_x = vx + sx + dx
                 if 1 <= village <= 3 and abs(sx) == 3 and sy in (3, 8):
                     home_x = vx + math.copysign(4.45, sx)
-                obstacles.append((home_x, vy + sy + dy, width, depth))
-                entrances.append((home_x, vy + sy + dy + 1.5))
+                home_y = vy + sy + dy
+                if village == 0 and sx == -8 and abs(sy) == 3:
+                    home_y += math.copysign(.55, sy)
+                obstacles.append((home_x, home_y, width, depth))
+                entrances.append((home_x, home_y + 1.5))
         # Read the real authored scenery rows, so added buildings are included in reachability checks.
         number = r"(-?(?:\d+(?:\.\d*)?|\.\d+))f?"
         rows = re.findall(
@@ -70,7 +73,12 @@ def verify(seed, extreme=None):
                 continue
             if solid == "true":
                 obstacles.append((vx + float(sx), vy + float(sy), float(width), float(depth)))
-    obstacles.append((centers[0][0]-7, centers[0][1]+.5, 3, 2.5))
+    ship_x, ship_y = centers[0][0] - 7, centers[0][1]
+    ship_width = facility_size("NomadWidth")
+    ship_depth = facility_size("NomadDepth")
+    boarding_x = ship_x + ship_width / 2 + .65
+    obstacles.append((ship_x, ship_y, ship_width, ship_depth))
+    entrances.extend(((boarding_x, ship_y), (boarding_x, ship_y + .85)))
     obstacles.append((centers[4][0] - 2, centers[4][1] + 1.5, .8, .8))
     # Actual quest facilities are obstacles as well as interaction targets.
     facility_y = facility_size("FacilityCenterY")
@@ -122,7 +130,7 @@ def verify(seed, extreme=None):
         assert any((x, y) in visited and clear(point, (x, y))
                    for x in range(round(point[0])-2, round(point[0])+3)
                    for y in range(round(point[1])-2, round(point[1])+3)), point
-    interactables = [(centers[0][0]-7, centers[0][1]+.5, 2.6),
+    interactables = [(boarding_x, ship_y, facility_size("NomadBoardingReach")),
                      (centers[4][0]-2, centers[4][1]+1.5, 1.8)]
     for vx, vy in centers[1:4]:
         interactables.extend(((vx+1.5, vy-1.5, 1.8), (vx-2, vy-2, 1.8)))

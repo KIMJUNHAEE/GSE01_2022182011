@@ -347,7 +347,10 @@ std::string BuildMonitoringSnapshot(const GameWorld& world, uint64_t sequence)
             ++activeMobs;
             ++mobCounts[MonitoringVillageAt(world, enemy.Position())];
         }
-        std::wstring name = enemy.kind == EnemyKind::Sentry ? L"경비 포탑" : L"경비 드론";
+        static const wchar_t* names[] = {L"경비 드론",  L"경비 포탑",   L"파편 추적자",
+                                         L"잔향 사수",  L"쇄도 파쇄기", L"봉인 방출기",
+                                         L"봉쇄 수호자"};
+        std::wstring name = names[(int)enemy.kind];
         const char* state = enemy.windup > 0 ? "telegraphing"
                             : GameWorld::Distance(enemy.Position(), enemy.home) > .3f ? "moving"
                                                                                       : "idle";

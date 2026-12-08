@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <queue>
 #include <cmath>
 #include <stdexcept>
@@ -22,6 +23,49 @@ namespace
             throw std::runtime_error(message);
         }
     }
+
+    // The 네메아 core island is sealed until the comparison; validate navigation with it open.
+    GameWorld OpenedNemea(const GameWorld& source)
+    {
+        GameWorld opened = source;
+        if (auto* barrier = opened.scene.Find(opened.nemea.coreBarrier))
+        {
+            barrier->Destroy();
+        }
+        opened.scene.CollectDestroyed();
+        return opened;
+    }
+
+    // The suite saves 네메아 progress as a side effect; keep the player's real save file intact.
+    struct SaveFileGuard
+    {
+        const std::filesystem::path path = "Saves/nemea_progress.txt";
+        bool existed = false;
+        std::string bytes;
+
+        SaveFileGuard()
+        {
+            std::ifstream in(path, std::ios::binary);
+            existed = bool(in);
+            if (existed)
+            {
+                bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            }
+        }
+
+        ~SaveFileGuard()
+        {
+            std::error_code error;
+            if (existed)
+            {
+                std::ofstream(path, std::ios::binary | std::ios::trunc) << bytes;
+            }
+            else
+            {
+                std::filesystem::remove(path, error);
+            }
+        }
+    };
 
     void VerifyWindowInput()
     {
@@ -512,17 +556,18 @@ namespace
     void VerifyChapterMechanics()
     {
         GameWorld ruins(42, 1);
-        Require(ruins.ValidatePlanet() && ruins.ValidateNavigation(),
+        Require(ruins.ValidatePlanet() && OpenedNemea(ruins).ValidateNavigation(),
                 ("Ruins layout invalid: player=" +
                  std::to_string(ruins.Walkable(ruins.PlayerPosition())) +
                  " captain=" + std::to_string(ruins.Walkable(ruins.CaptainPosition())) +
-                 " navigation=" + std::to_string(ruins.ValidateNavigation()))
+                 " navigation=" + std::to_string(OpenedNemea(ruins).ValidateNavigation()))
                     .c_str());
         GameWorld shooting(42);
         shooting.Start();
         shooting.scene.Clear<Enemy>();
         shooting.SetPlayerPosition({0, -50});
         shooting.stats.perks[0] = true;
+        shooting.captainSupport = false; // count only Liv's piercing shot
         shooting.aim = {1, 0};
         for (int i = 0; i < 3; ++i)
         {
@@ -903,6 +948,255 @@ namespace
         Require(GameWorld::Distance(w.PlayerPosition(), w.CaptainPosition()) < 2.f,
                 "Companion failed to follow the collision-tested route");
     }
+
+    void SkipDialogue(GameWorld& w)
+    {
+        for (int guard = 0; w.view == View::Dialogue && guard < 64; ++guard)
+        {
+            w.Interact();
+        }
+        w.Update(.016f);
+        for (int guard = 0; w.view == View::Dialogue && guard < 64; ++guard)
+        {
+            w.Interact();
+        }
+    }
+
+    // NPCs are approached closely so a neighbour never takes the conversation.
+    void TalkTo(GameWorld& w, ActorId actor, float reach = 1.1f)
+    {
+        WalkTo(w, w.scene.Find(actor)->Position(), reach);
+        w.Interact();
+        SkipDialogue(w);
+    }
+
+    void ClearCamp(GameWorld& w, int camp)
+    {
+        for (auto& enemy : w.scene.Actors<Enemy>())
+        {
+            if (enemy.camp == camp)
+            {
+                enemy.health = 0;
+            }
+        }
+        w.Update(.016f);
+    }
+
+    template <typename Done> void RunUntil(GameWorld& w, Done done, float seconds)
+    {
+        for (float t = 0; t < seconds && !done(); t += .05f)
+        {
+            w.stats.health = 1e6f;
+            w.Update(.05f);
+        }
+    }
+
+    // 네메아: free-order records, NPC handover, analysis, shop, boss retry and defeat, open
+    // ending, relay wave success and abort, and the save file.
+    void VerifyNemea()
+    {
+        using namespace NemeaRules;
+        GameWorld w(42, 1);
+        w.Start();
+        auto& n = w.nemea;
+        Require(w.ValidatePlanet() && OpenedNemea(w).ValidateNavigation(), "네메아 layout invalid");
+        Require(n.stage == NemeaStage::Investigating && !w.NemeaShopAvailable() &&
+                    !w.WaveAvailable() && w.FindRoute(w.PlayerPosition(), n.bossSpawn).empty(),
+                "네메아 did not start sealed in the investigation stage");
+        {
+            // Kael covers Liv: with Liv holding fire, an enemy in reach still takes damage.
+            GameWorld support = w;
+            support.scene.Clear<Enemy>();
+            Enemy target;
+            target.kind = EnemyKind::ShardCrawler;
+            target.SetPosition(support.PlayerPosition() + Vec2{3, 0});
+            target.home = target.Position();
+            target.health = target.maxHealth = 1e4f;
+            const ActorId id = support.Spawn(target).Id();
+            bool companionShot = false;
+            for (int i = 0; i < 120; ++i)
+            {
+                support.stats.health = 1e6f;
+                support.Update(1 / 60.f);
+                for (const auto& shot : support.scene.Actors<Projectile>())
+                {
+                    companionShot = companionShot || shot.companion;
+                }
+            }
+            const auto* hit = support.scene.Find<Enemy>(id);
+            Require(companionShot && hit && hit->health < 1e4f,
+                    "Kael did not support Liv with covering fire");
+        }
+        w.stats.health = 1e6f;
+        TalkTo(w, n.arin, .5f);
+        Require(n.metArin, "Arin's first meeting did not play");
+
+        ClearCamp(w, ArchiveCamp);
+        TalkTo(w, n.archiveTerminal);
+        Require(n.originalHeld, "The original record module was not taken");
+
+        ClearCamp(w, RuinsCamp);
+        TalkTo(w, n.powerNode);
+        Require(n.picoPowered && n.pico == PicoState::Departing && n.shopOpen,
+                "Powering the node did not send Pico or open the shop");
+        RunUntil(
+            w,
+            [&]
+            {
+                return n.executionDelivered;
+            },
+            120);
+        Require(n.pico == PicoState::Delivered && !n.executionByPlayer,
+                "Pico did not deliver the execution record");
+
+        TalkTo(w, n.arin, .5f);
+        Require(n.originalDelivered && n.stage == NemeaStage::Analyzing,
+                "Delivering both records did not start the analysis");
+        RunUntil(
+            w,
+            [&]
+            {
+                return n.stage == NemeaStage::AnalysisReady;
+            },
+            120);
+        Require(n.stage == NemeaStage::AnalysisReady, "The analysis did not finish");
+        TalkTo(w, n.arin, .5f);
+        Require(n.stage == NemeaStage::BossReady &&
+                    !w.FindRoute(w.PlayerPosition(), n.bossSpawn).empty(),
+                "The comparison did not open the signal core");
+
+        // Rook walks home from the archive; talking to him leads straight into his shop.
+        RunUntil(
+            w,
+            [&]
+            {
+                return n.rookWalk.arrived;
+            },
+            120);
+        w.stats.scrap = 100;
+        TalkTo(w, n.rook, .5f);
+        Require(w.view == View::Shop, "Talking to Rook did not open the stat shop");
+        const int cost = ShopCost(0, 0);
+        const float before = w.stats.MaxHealth();
+        Require(w.BuyStat(0) && w.stats.upgrades[0] == 1 && w.stats.scrap == 100 - cost &&
+                    w.stats.MaxHealth() > before,
+                "Stat purchase did not charge scrap and raise max health");
+        w.stats.upgrades[2] = ShopMaxLevel[2];
+        Require(!w.BuyStat(2) && w.stats.scrap == 100 - cost, "A capped stat could be bought");
+        w.view = View::Explore;
+        w.stats.health = 1e6f;
+
+        TalkTo(w, n.wardenTerminal);
+        w.Update(.016f);
+        Require(w.BossFightActive() && w.scene.Find<Enemy>(n.boss) && !w.NemeaShopAvailable() &&
+                    !w.SaveProgress(),
+                "The Warden terminal did not start a locked boss fight");
+        w.invulnerability = 0;
+        w.DamagePlayer(1e7f);
+        Require(w.view == View::Defeat && w.RetryBoss() && w.BossFightActive() &&
+                    w.view == View::Explore &&
+                    w.scene.Find<Enemy>(n.boss)->health == w.scene.Find<Enemy>(n.boss)->maxHealth,
+                "Boss retry did not restore the checkpoint");
+        const int scrapBeforeBoss = w.stats.scrap;
+        w.scene.Find<Enemy>(n.boss)->health = 0;
+        w.Update(.016f);
+        Require(n.storyCompleted && n.bossDefeated && n.stage == NemeaStage::Complete &&
+                    w.stats.scrap == scrapBeforeBoss + BossScrapReward && w.WaveAvailable(),
+                "Boss defeat did not complete the story once");
+        w.stats.health = 1e9f;
+        for (const auto& enemy : w.scene.Actors<Enemy>())
+        {
+            Require(enemy.kind != EnemyKind::SealGuardian, "The story boss came back");
+        }
+
+        RunUntil(
+            w,
+            [&]
+            {
+                return n.arinWalk.arrived;
+            },
+            120);
+        TalkTo(w, n.arin, .5f);
+        SkipDialogue(w);
+        w.Update(.016f);
+        Require(n.returnTalked && n.endingSeen && w.view == View::Ending,
+                "The return conversation did not lead to the open ending");
+        w.view = View::Explore;
+
+        TalkTo(w, n.waveRelay);
+        w.Update(.016f);
+        Require(w.WaveRunning() && !w.NemeaShopAvailable(), "The relay did not start a wave");
+        const int scrapBeforeWave = w.stats.scrap;
+        int peak = 0;
+        for (int i = 0; i < 2000 && w.WaveRunning(); ++i)
+        {
+            w.stats.health = 1e9f;
+            w.Update(.1f);
+            int gunners = 0, rams = 0, emitters = 0, total = 0;
+            for (const auto& enemy : w.scene.Actors<Enemy>())
+            {
+                if (enemy.camp != WaveCamp)
+                {
+                    continue;
+                }
+                ++total;
+                gunners += enemy.kind == EnemyKind::EchoGunner;
+                rams += enemy.kind == EnemyKind::BreachRam;
+                emitters += enemy.kind == EnemyKind::SealEmitter;
+            }
+            peak = (std::max)(peak, total);
+            Require(total <= WaveEnemyLimit && gunners <= WaveGunnerLimit && rams <= WaveRamLimit &&
+                        emitters <= WaveEmitterLimit,
+                    "Wave exceeded its enemy caps");
+        }
+        Require(!w.WaveRunning() && n.wave.cleared == 1 && peak > 0 &&
+                    w.stats.scrap >= scrapBeforeWave + WaveScrapReward + WaveFirstScrapBonus,
+                "The 180-second wave did not succeed with its first reward");
+        for (const auto& enemy : w.scene.Actors<Enemy>())
+        {
+            Require(enemy.camp != WaveCamp, "Wave enemies were left after the wave");
+        }
+        for (const auto& bullet : w.scene.Actors<Projectile>())
+        {
+            Require(!bullet.hostile, "Hostile shots were left after the wave");
+        }
+
+        TalkTo(w, n.waveRelay);
+        w.Update(.016f);
+        RunUntil(
+            w,
+            [&]
+            {
+                return n.wave.warning <= 0;
+            },
+            5);
+        w.SetPlayerPosition(n.campCenter);
+        w.Update(.05f);
+        Require(!w.WaveRunning() && n.wave.cleared == 1 && n.wave.round == 2,
+                "Returning to the camp did not abort the wave without reward");
+
+        w.invulnerability = 0;
+        w.stats.health = 1;
+        w.DamagePlayer(1e7f);
+        Require(w.view == View::Defeat && !w.ResumeAtCamp() && w.view == View::Explore &&
+                    w.Tile((int)std::round(w.PlayerPosition().x),
+                           (int)std::round(w.PlayerPosition().y)) == 0,
+                "Defeat on 네메아 did not resume at the camp");
+
+        w.view = View::Map;
+        Require(w.CanFastTravelTo(Ruins) && w.TravelToVillage(Ruins) && w.view == View::Explore &&
+                    w.VillageAt(w.PlayerPosition()) == Ruins,
+                "Fast travel to a visited 네메아 zone failed");
+
+        Require(w.SaveProgress() && GameWorld::HasSaveFile(), "네메아 progress was not saved");
+        GameWorld loaded(1, 0);
+        Require(GameWorld::LoadProgress(loaded) && loaded.planetIndex == 1 &&
+                    loaded.nemea.storyCompleted && loaded.nemea.wave.cleared == 1 &&
+                    loaded.stats.upgrades == w.stats.upgrades &&
+                    loaded.stats.scrap == w.stats.scrap && loaded.ValidatePlanet() &&
+                    !loaded.scene.Find(loaded.nemea.coreBarrier),
+                "The save file did not restore story, purchases and wave records");
+    }
 } // namespace
 
 int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int height,
@@ -910,6 +1204,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
 {
     std::filesystem::create_directories(output);
     std::ofstream report(output / "verification.txt");
+    SaveFileGuard saveGuard;
     try
     {
         // Opt-in only: this suite is run by the user with --verify, never at normal startup.
@@ -930,6 +1225,9 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         VerifySettlementRecovery();
         VerifyGardenRecovery();
         VerifyChapterMechanics();
+        VerifyNemea();
+        report << "PASS 네메아 records, NPC handover, analysis, stat shop, boss retry and defeat, "
+                  "open ending, relay wave caps/success/abort and save file\n";
         report << "PASS actual repair gates, workshop, supplies, perks, dash, survival and "
                   "checkpoint\n";
         report
@@ -996,6 +1294,7 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         combat.Start();
         combat.scene.Clear<Enemy>();
         combat.campReinforcements = false; // Isolate projectile and pickup checks.
+        combat.captainSupport = false;
         combat.Spawn(Projectile{combat.PlayerPosition(), {1, 0}, 400, 40, 12, false, false});
         combat.Update(.05f);
         Require(combat.scene.Actors<Projectile>().size() == 1 &&
@@ -1110,8 +1409,8 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         // Render each atlas cell using a real speaker label and the in-game dialogue card.
         const std::pair<const char*, const Script*> portraitSamples[] = {
             {"sera", &Story::SeraFirstMeeting}, {"luna", &Story::LunaBlocked},
-            {"theo", &Story::TeoIdle},         {"ian", &Story::IanWaiting},
-            {"mira", &Story::MiraWaiting},     {"leon", &Story::LeonBlocked},
+            {"theo", &Story::TeoIdle},          {"ian", &Story::IanWaiting},
+            {"mira", &Story::MiraWaiting},      {"leon", &Story::LeonBlocked},
         };
         for (const auto& [name, lines] : portraitSamples)
         {
@@ -1313,7 +1612,13 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         }
         Require(w.phase == ChapterPhase::DepartureReady && w.scene.Actors<Enemy>().empty(),
                 "180-second survival did not unlock a safe departure");
-        WalkTo(w, w.ShipPosition(), 2.4f);
+        Require(Length(w.Objective() - w.ShipBoardingPosition()) < .01f &&
+                    !w.Walkable(w.ShipPosition()) && w.Walkable(w.ShipBoardingPosition()),
+                "Nomad boarding objective does not lead to an open point beside the hull");
+        WalkTo(w, w.ShipBoardingPosition(), PlanetRules::NomadBoardingReach);
+        game.SnapCamera();
+        game.Tick(0);
+        Capture(game, width, height, output / "21-nomad-landing.bmp");
         w.Interact();
         Require(w.view == View::Ending && w.phase == ChapterPhase::Departing,
                 "Ship interaction did not complete the chapter");
@@ -1322,12 +1627,13 @@ int RunPrototypeVerification(Game& game, Renderer& renderer, int width, int heig
         game.Key(13, true);
         game.Tick(0);
         Require(w.planetIndex == 1 && w.view == View::Explore && w.stats.level == departingLevel &&
-                    w.stats.scrap == departingScrap && w.ValidateNavigation() && w.ValidatePlanet(),
+                    w.stats.scrap == departingScrap && OpenedNemea(w).ValidateNavigation() &&
+                    w.ValidatePlanet(),
                 ("Ship departure failed: planet=" + std::to_string(w.planetIndex) +
                  " view=" + std::to_string((int)w.view) +
                  " level=" + std::to_string(w.stats.level) + "/" + std::to_string(departingLevel) +
                  " scrap=" + std::to_string(w.stats.scrap) + "/" + std::to_string(departingScrap) +
-                 " navigation=" + std::to_string(w.ValidateNavigation()) +
+                 " navigation=" + std::to_string(OpenedNemea(w).ValidateNavigation()) +
                  " planetValid=" + std::to_string(w.ValidatePlanet()))
                     .c_str());
         Capture(game, width, height, output / "14-ruins-arrival.bmp");

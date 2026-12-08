@@ -60,7 +60,7 @@
     },
     "Prop.Ship": {
       "assets": [
-        "SM_COM_SHIP_000_Nomad"
+          "SM_COM_SHIP_001_Nomad"
       ],
       "fit_footprint": true
     },
@@ -109,7 +109,7 @@
       "assets": [
         "SM_COM_MOD_000_LandingPad"
       ],
-      "scale": 0.65
+        "scale": 0.76
     },
     "Enemy.Drone": {
       "assets": [
@@ -133,9 +133,9 @@
       ],
       "fit_footprint": true
     },
-    "NPC.Captain": {
+    "Character.Captain": {
       "assets": [
-        "NPC_000_Kael"
+        "CH_COM_Kael"
       ]
     },
     "NPC.Story": {
@@ -365,6 +365,153 @@
         "SM_ELY_VLG_Facility_CargoTerminal"
       ],
       "fit_footprint": true
+    },
+    "Nemea.Arin": {
+      "assets": [
+        "CH_NEM_Arin"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Rook": {
+      "assets": [
+        "CH_NEM_Rook"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Pico": {
+      "assets": [
+        "CH_NEM_Pico"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Warden": {
+      "assets": [
+        "PROP_NEM_WardenTerminal"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.RecordCase": {
+      "assets": [
+        "PROP_NEM_RecordCase"
+      ],
+      "scale": 1.4
+    },
+    "Nemea.RecordModule": {
+      "assets": [
+        "PROP_NEM_RecordModule"
+      ],
+      "scale": 1.8
+    },
+    "Nemea.Console": {
+      "assets": [
+        "SM_RUI_PROP_002_AncientConsole"
+      ],
+      "fit_footprint": true
+    },
+    "Nemea.Plinth": {
+      "assets": [
+        "SM_RUI_PROP_000_MemoryPlinth"
+      ],
+      "fit_footprint": true
+    },
+    "Nemea.Seal": {
+      "assets": [
+        "SM_RUI_MOD_002_Wall2m"
+      ],
+      "fit_footprint": true
+    },
+    "Nemea.Gate": {
+      "assets": [
+        "SM_RUI_BLD_001_AncientGate"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Sanctum": {
+      "assets": [
+        "SM_RUI_BLD_000_MemorySanctum"
+      ],
+      "fit_footprint": true
+    },
+    "Nemea.Pillar": {
+      "assets": [
+        "SM_RUI_MOD_000_IntactPillar",
+        "SM_RUI_MOD_001_BrokenPillar"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Boulder": {
+      "assets": [
+        "SM_RUI_NAT_005_Boulder",
+        "SM_RUI_NAT_006_MossBoulder"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Monolith": {
+      "assets": [
+        "SM_RUI_PROP_001_RuneMonolith"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Fern": {
+      "assets": [
+        "SM_RUI_NAT_003_Fern"
+      ],
+      "scale": 1.2
+    },
+    "Nemea.Grass": {
+      "assets": [
+        "SM_RUI_NAT_004_LuminousGrass"
+      ],
+      "scale": 1.2
+    },
+    "Nemea.Crystal": {
+      "assets": [
+        "SM_RUI_NAT_000_CrystalCluster"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Rubble": {
+      "assets": [
+        "SM_RUI_NAT_007_Rubble"
+      ],
+      "scale": 1.0
+    },
+    "Nemea.Tree": {
+      "assets": [
+        "SM_RUI_NAT_001_LuminousTree",
+        "SM_RUI_NAT_002_FossilTree"
+      ],
+      "scale": 0.9
+    },
+    "Enemy.ShardCrawler": {
+      "assets": [
+        "EN_NEM_ShardCrawler"
+      ],
+      "scale": 1.1
+    },
+    "Enemy.EchoGunner": {
+      "assets": [
+        "EN_NEM_EchoGunner"
+      ],
+      "scale": 1.0
+    },
+    "Enemy.BreachRam": {
+      "assets": [
+        "EN_NEM_BreachRam"
+      ],
+      "scale": 1.0
+    },
+    "Enemy.SealEmitter": {
+      "assets": [
+        "EN_NEM_SealEmitter"
+      ],
+      "scale": 1.0
+    },
+    "Enemy.SealGuardian": {
+      "assets": [
+        "BOSS_NEM_SealGuardian"
+      ],
+      "scale": 1.0
     }
   }
 }

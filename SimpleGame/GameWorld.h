@@ -4,6 +4,7 @@
 #include "NavigationGrid.h"
 #include "Monitoring.h"
 #include "Planet.h"
+#include "Nemea.h"
 #include <array>
 #include <deque>
 #include <cstdint>
@@ -60,6 +61,8 @@ public:
     SceneGraph scene;
     MonitoringState monitoring;
     PlanetState planet;
+    // Second planet 네메아 (planetIndex 1). Empty on Elysium.
+    NemeaState nemea;
     Vec2 facing = {1, 0};
     std::vector<District> districts;
     std::array<ActorId, 3> relays = {};
@@ -87,10 +90,15 @@ public:
     // Camp reinforcements respawn guards in uncleared villages. Verification turns them off
     // to isolate other systems from enemy pressure.
     bool campReinforcements = true;
+    // Kael's covering fire. Verification turns it off where exact shot results are checked.
+    bool captainSupport = true;
     // Feedback events for the presentation layer: GameWorld records, Game consumes and clears.
     std::vector<Vec2> defeatEvents;
     float damageEvent = 0;
     float shotCooldown = 0, invulnerability = 0, magnetTime = 0, muzzleFlash = 0;
+    // Kael's covering fire: cooldown, and how long his model keeps facing the last target.
+    float captainShotCooldown = 0, captainAimTime = 0;
+    Vec2 captainAim = {0, 1}; // grid direction of the last companion shot
 
     struct SceneRoots
     {
@@ -106,6 +114,7 @@ public:
     Vec2 RelayPosition(int index) const;
     Vec2 MemoryPosition(int index) const;
     Vec2 ShipPosition() const;
+    Vec2 ShipBoardingPosition() const;
     Vec2 CorePosition() const;
     Vec2 ResidentPosition() const;
 
@@ -201,6 +210,29 @@ public:
     void BeginSurvival();
     bool RetrySurvival();
 
+    // 네메아 (NemeaWorld.cpp, NemeaCombat.cpp, NemeaSave.cpp)
+    bool BuyStat(int index);
+    bool NemeaShopAvailable() const;
+    bool WaveAvailable() const;
+    bool WaveRunning() const;
+    bool BossFightActive() const;
+    // Defeat on 네메아: retry the boss from its checkpoint, otherwise wake up at the camp.
+    bool RetryBoss();
+    bool ResumeAtCamp();
+    std::wstring NemeaProgressText() const;
+    std::wstring NemeaHint() const;
+    int NemeaModulesDelivered() const;
+    bool NemeaCampAlive(int camp) const;
+    bool NemeaAreaSafe(Vec2 center, float radius) const;
+    bool IsNemeaInteractable(ActorId actor) const;
+    bool NemeaNpcWorking(ActorId actor) const;
+    std::wstring NemeaTutorialText() const;
+    // Save file for 네메아 progress. Never written during the boss fight or a relay wave.
+    bool SaveProgress() const;
+    static bool HasSaveFile();
+    static bool LoadProgress(GameWorld& target);
+    bool loadedFromSave = false;
+
     static Vec2 Unproject(Vec2 screen)
     {
         return {screen.x / 84 + screen.y / 42, screen.y / 42 - screen.x / 84};
@@ -262,7 +294,38 @@ private:
     void UpdateHarbor(float dt);
     void UpdateChapter(float dt);
     void SpawnPursuers();
-    void GenerateRuins();
+    void GenerateNemea();
+    void UpdateNemea(float dt);
+    void UpdateNemeaWalkers(float dt);
+    bool StepWalker(ActorId actor, NemeaWalker& walker, float speed, float dt);
+    void SendWalker(ActorId actor, NemeaWalker& walker, Vec2 goal);
+    void PlaceNemeaActors();
+    void InteractNemea(const Prop& prop);
+    void TalkToKaelNemea();
+    Vec2 NemeaObjective() const;
+    std::wstring NemeaObjectiveText() const;
+    std::wstring NemeaNearbyText(const Prop& prop) const;
+    void NemeaHistory(const std::wstring& line);
+    void TalkToArin();
+    bool TryReturnScene();
+    void ExecutionDelivered();
+    void BeginPicoDeparture();
+    void StartAnalysis();
+    void OpenCoreGate();
+    void BeginBossFight();
+    void DefeatNemeaBoss(const Enemy& boss);
+    void UpdateNemeaEnemy(Enemy& enemy, float dt);
+    void UpdateSealGuardian(Enemy& boss, float dt, float distance);
+    void DefeatNemeaEnemy(const Enemy& enemy);
+    Enemy& SpawnNemeaEnemy(EnemyKind kind, Vec2 position, int camp, bool elite = false);
+    void SpawnNemeaCamp(int camp);
+    void UpdateNemeaSpawns(float dt);
+    void StartWave();
+    void UpdateWave(float dt);
+    void SpawnWaveGroup();
+    void EndWave(bool success, const std::wstring& reason);
+    void ClearHostileProjectiles();
+    std::shared_ptr<const GameWorld> bossCheckpoint;
     void GenerateRecovery();
     void UpdateRecovery(float dt);
     void SetRecoveryStage(RecoveryStage stage, const std::wstring& message);
@@ -279,6 +342,7 @@ private:
     void EnsureNavigation() const;
     void BuildFlow();
     void UpdateCombat(float dt);
+    void UpdateCaptainSupport(float dt);
     void UpdateEnemies(float dt);
     void UpdateProjectiles(float dt);
     void UpdateLoot(float dt);

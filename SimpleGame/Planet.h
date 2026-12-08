@@ -14,6 +14,10 @@ namespace PlanetRules
     constexpr float FacilityWidth = 4.9f;
     constexpr float FacilityDepth = 4.2f;
     constexpr float FacilityFrontOffset = FacilityDepth * .5f + .65f;
+    constexpr float NomadWidth = 3.6f;
+    constexpr float NomadDepth = 3.2f;
+    constexpr float NomadHeight = 77.f;
+    constexpr float NomadBoardingReach = 1.25f;
     constexpr float TravelSeconds = 30.f;
     constexpr float ReportInterval = 20.f;
     constexpr float NewsLifetime = 240.f;

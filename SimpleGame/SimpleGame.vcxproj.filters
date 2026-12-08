@@ -67,6 +67,7 @@
     <ClInclude Include="Dependencies\cgltf.h"><Filter>헤더 파일\Dependencies</Filter></ClInclude>
     <ClInclude Include="Dependencies\json.hpp"><Filter>헤더 파일\Dependencies</Filter></ClInclude>
     <ClInclude Include="CombatTypes.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="Nemea.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Dependencies\stb_image.h">
       <Filter>헤더 파일\Dependencies</Filter>
     </ClInclude>
@@ -115,6 +116,10 @@
     <ClCompile Include="cgltf_impl.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Combat.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameCombat.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="NemeaWorld.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="NemeaCombat.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="NemeaSave.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="GameNemea.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="StoryText.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="GameWorldDraw.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="RecoveryProject.cpp"><Filter>소스 파일</Filter></ClCompile>
